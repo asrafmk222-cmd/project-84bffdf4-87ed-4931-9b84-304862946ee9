@@ -1,157 +1,183 @@
-import { GatewayError, generateSpeech, streamResponse } from "@lovable.dev/ai-gateway";
 
+import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
+import { extractText } from "unpdf";
 import { lessonSchema, type Lesson } from "./lesson";
 
-const lessonJsonSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["title", "points"],
-  properties: {
-    title: { type: "string", minLength: 2, maxLength: 100 },
-    points: {
-      type: "array",
-      minItems: 3,
-      maxItems: 7,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "cues", "diagram"],
-        properties: {
-          title: { type: "string", minLength: 2, maxLength: 80 },
-          cues: {
-            type: "array",
-            minItems: 2,
-            maxItems: 4,
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["text", "narration", "tone"],
-              properties: {
-                text: { type: "string", minLength: 2, maxLength: 90 },
-                narration: { type: "string", minLength: 8, maxLength: 600 },
-                tone: { type: "string", enum: ["idea", "detail", "example", "formula"] },
-              },
-            },
-          },
-          diagram: {
-            type: "object",
-            additionalProperties: false,
-            required: ["kind", "labels"],
-            properties: {
-              kind: { type: "string", enum: ["none", "flow", "compare", "cycle"] },
-              labels: {
-                type: "array",
-                maxItems: 4,
-                items: { type: "string", minLength: 1, maxLength: 28 },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-} as const;
-
 export const creditErrorMessage =
-  "توقف الذكاء الاصطناعي لعدم توفر رصيد. راجع رصيد Lovable قبل إعادة المحاولة.";
+  "تعذّر تجهيز الصوت. تحقق من إعداد خدمة الصوت.";
 
 function serviceError(error: unknown, fallback: string): Error {
   return new Error(
-    error instanceof GatewayError && error.httpStatus === 402 ? creditErrorMessage : fallback,
+    error instanceof GatewayError && error.httpStatus === 402
+      ? creditErrorMessage
+      : fallback,
   );
 }
 
-const lessonPrompt = `أنت معلم خبير ومصمم شرح سبوري. اقرأ الملف المرفق كاملًا، بما فيه النصوص والصور والجداول، ثم حوّله إلى درس عربي واضح مبني على محتواه فقط.
+const lessonPrompt = `أنت معلم خبير ومصمم شرح سبوري.
+حوّل محتوى الدرس إلى شرح عربي واضح ومتدرج.
 
-أعد JSON مطابقًا للمخطط، بلا أي نص خارجه.
-- قسّم الدرس إلى 4–6 نقاط مرتبة من الفكرة الأساسية إلى التطبيق.
-- اجعل كل نقطة 2–4 لحظات شرح (cues)، كل لحظة تضيف معرفة جديدة ولا تكرر سابقتها.
-- text هو ما سيُكتب على السبورة: عبارة واحدة موجزة لا تتجاوز 70 حرفًا، وليست نسخة حرفية من narration.
-- narration هو شرح صوتي عربي فصيح طبيعي من 20–40 كلمة للحظة، يخاطب الطالب ويشرح الفكرة التي ستظهر في اللحظة نفسها.
-- استخدم tone=idea للفكرة، detail للتفصيل، example للمثال، formula للقانون أو العلاقة الرياضية.
-- أضف diagram فقط عندما يوضح علاقة حقيقية: flow لتسلسل، compare للمقارنة، cycle للدورة. اجعل labels قصيرة ودقيقة، وإلا استخدم none ومصفوفة فارغة.
-- لا تذكر الملف أو عملية التحليل، ولا تضف مقدمات عامة أو اختبارات أو أسئلة أو معلومات غير موجودة في الدرس.
-- اكتب جميع العناوين والنصوص والشرح والتسميات بالعربية، مع الإبقاء على المصطلح العلمي الأجنبي بين قوسين عند الحاجة.`;
+أعد JSON فقط بهذه البنية:
+{
+  "title": "عنوان الدرس",
+  "points": [
+    {
+      "title": "عنوان النقطة",
+      "cues": [
+        {
+          "text": "عبارة قصيرة للسبورة",
+          "narration": "شرح عربي واضح ومفيد",
+          "tone": "idea"
+        }
+      ],
+      "diagram": {
+        "kind": "none",
+        "labels": []
+      }
+    }
+  ]
+}
 
-function logGatewayError(scope: string, error: unknown) {
-  if (error instanceof GatewayError) {
-    console.error(scope, {
-      code: error.code,
-      httpStatus: error.httpStatus,
-      outcome: error.outcome,
-      recovery: error.recovery,
-      ids: error.ids,
-    });
-  } else {
-    console.error(scope, error);
+الشروط:
+- قسّم الدرس إلى 3–7 نقاط مرتبة.
+- لكل نقطة 2–4 لحظات شرح.
+- text عبارة موجزة تظهر على السبورة.
+- narration شرح عربي واضح من 20–40 كلمة.
+- tone من: idea أو detail أو example أو formula.
+- diagram.kind من: none أو flow أو compare أو cycle.
+- اشرح الأفكار تدريجيًا كمعلم، مع أمثلة عند الحاجة.
+- التزم بمعلومات المصدر، وأضف توضيحات تعليمية أساسية عند الحاجة.
+- حافظ على القوانين والرموز والوحدات كما وردت.
+- لا تخمّن الرموز غير الواضحة.
+- لا تضف اختبارات أو أسئلة.
+- أعد JSON صالحًا فقط دون Markdown.`;
+
+type GroqPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
+async function askGroq(
+  content: string | GroqPart[],
+): Promise<Lesson> {
+  const apiKey = process.env.GROQ_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY is missing.");
   }
+
+  const response = await fetch(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: lessonPrompt },
+          { role: "user", content },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+        max_completion_tokens: 6000,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    const details = await response.text();
+    console.error(
+      "Groq request failed:",
+      response.status,
+      details.slice(0, 1000),
+    );
+    throw new Error(`Groq request failed: ${response.status}`);
+  }
+
+  const result = (await response.json()) as {
+    choices?: Array<{
+      message?: { content?: string | null };
+    }>;
+  };
+
+  const output = result.choices?.[0]?.message?.content;
+
+  if (!output) {
+    throw new Error("Groq returned an empty response.");
+  }
+
+  return lessonSchema.parse(JSON.parse(output));
 }
 
 export async function explainLesson(file: File): Promise<Lesson> {
   try {
-    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
-    const media =
-      file.type === "application/pdf"
-        ? {
-            type: "input_file" as const,
-            filename: file.name || "lesson.pdf",
-            file_data: `data:application/pdf;base64,${base64}`,
-          }
-        : {
-            type: "input_image" as const,
-            detail: "high" as const,
-            image_url: `data:${file.type};base64,${base64}`,
-          };
+    if (file.type === "application/pdf") {
+      const bytes = new Uint8Array(await file.arrayBuffer());
 
-    const stream = await streamResponse({
-      model: "openai/gpt-6-astra",
-      instructions: lessonPrompt,
-      input: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "input_text",
-              text: "حلّل الدرس المرفق وأعد JSON فقط وفق المخطط المطلوب.",
-            },
-            media,
-          ],
-        },
-      ],
-      text: {
-        format: {
-          type: "json_schema",
-          name: "arabic_whiteboard_lesson",
-          schema: lessonJsonSchema,
-          strict: true,
-        },
-      },
-      reasoning: { effort: "medium" },
-    });
+      const extracted = await extractText(bytes, {
+        mergePages: true,
+      });
 
-    let output = "";
-    for await (const event of stream) {
-      if (event.type === "response.output_text.delta") output += event.delta;
-      if (event.type === "response.incomplete") {
-        throw new Error("Lesson generation did not complete");
+      const text =
+        typeof extracted.text === "string"
+          ? extracted.text
+          : extracted.text.join("\n");
+
+      if (text.trim().length < 40) {
+        throw new Error(
+          "لم أجد نصًا قابلًا للاستخراج. قد يكون PDF مصورًا؛ جرّبي رفع صورة واضحة للصفحة.",
+        );
       }
-      if (event.type === "response.refusal.done") {
-        throw new Error("Lesson generation was refused");
-      }
+
+      return await askGroq(
+        "حلّل نص الدرس التالي وحوّله إلى شرح سبوري:\n\n" +
+          text.slice(0, 60000),
+      );
     }
 
-    return lessonSchema.parse(JSON.parse(output));
+    const base64 = Buffer.from(
+      await file.arrayBuffer(),
+    ).toString("base64");
+
+    return await askGroq([
+      {
+        type: "text",
+        text: "اقرأ الصورة وحلّل الدرس الظاهر فيها وحوّله إلى شرح سبوري.",
+      },
+      {
+        type: "image_url",
+        image_url: {
+          url: `data:${file.type};base64,${base64}`,
+        },
+      },
+    ]);
   } catch (error) {
-    logGatewayError("Lesson analysis failed", error);
-    throw serviceError(error, "تعذّر فهم هذا الملف وتحويله إلى درس.");
+    console.error("Lesson analysis failed:", error);
+
+    if (
+      error instanceof Error &&
+      error.message.startsWith("لم أجد نصًا")
+    ) {
+      throw error;
+    }
+
+    throw new Error(
+      "تعذّر تحليل الدرس عبر خدمة الذكاء الاصطناعي. تحقق من إعداد Groq وحاول مجددًا.",
+    );
   }
 }
 
-function pcmToWav(bytes: Uint8Array, sampleRate: number): Uint8Array {
+function pcmToWav(
+  bytes: Uint8Array,
+  sampleRate: number,
+): Uint8Array {
   const wav = new Uint8Array(44 + bytes.length);
   const view = new DataView(wav.buffer);
+
   const writeText = (offset: number, text: string) => {
-    for (let index = 0; index < text.length; index += 1) {
+    for (let index = 0; index < text.length; index++) {
       view.setUint8(offset + index, text.charCodeAt(index));
     }
   };
@@ -169,6 +195,7 @@ function pcmToWav(bytes: Uint8Array, sampleRate: number): Uint8Array {
   view.setUint16(34, 16, true);
   writeText(36, "data");
   view.setUint32(40, bytes.length, true);
+
   wav.set(bytes, 44);
   return wav;
 }
@@ -182,7 +209,9 @@ export async function synthesizeArabic(text: string) {
           role: "user",
           parts: [
             {
-              text: `اقرأ النص التالي بالعربية الفصحى بصوت معلم هادئ وواضح، بنبرة طبيعية وتوقفات قصيرة بين الجمل. لا تقرأ هذه التعليمات.\n\n${text}`,
+              text:
+                "اقرأ النص التالي بالعربية الفصحى بصوت معلم هادئ وواضح. لا تقرأ هذه التعليمات.\n\n" +
+                text,
             },
           ],
         },
@@ -191,7 +220,11 @@ export async function synthesizeArabic(text: string) {
         responseModalities: ["AUDIO"],
         speechConfig: {
           languageCode: "ar",
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: "Sadachbia" } },
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: "Sadachbia",
+            },
+          },
         },
       },
     });
@@ -199,14 +232,22 @@ export async function synthesizeArabic(text: string) {
     const bytes = new Uint8Array(await audio.arrayBuffer());
     const isPcm = /pcm|l16/i.test(audio.contentType);
     const rateMatch = /rate=(\d+)/i.exec(audio.contentType);
-    const output = isPcm ? pcmToWav(bytes, Number(rateMatch?.[1] ?? 24000)) : bytes;
+
+    const output = isPcm
+      ? pcmToWav(bytes, Number(rateMatch?.[1] ?? 24000))
+      : bytes;
 
     return {
       audio: Buffer.from(output).toString("base64"),
-      contentType: isPcm ? "audio/wav" : audio.contentType || "audio/wav",
+      contentType: isPcm
+        ? "audio/wav"
+        : audio.contentType || "audio/wav",
     };
   } catch (error) {
-    logGatewayError("Arabic narration failed", error);
-    throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
+    console.error("Arabic narration failed:", error);
+    throw serviceError(
+      error,
+      "تعذّر تجهيز الصوت لهذه الجملة.",
+    );
   }
 }
