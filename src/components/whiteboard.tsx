@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { Lesson, LessonDiagram, LessonPoint } from "@/lib/lesson";
 
 interface WhiteboardProps {
@@ -7,17 +8,20 @@ interface WhiteboardProps {
   cueProgress: number;
 }
 
-function splitBoardLine(text: string): [string, string | null] {
-  if (text.length <= 48) return [text, null];
+function splitBoardLine(text: string, limit = 48): string[] {
   const words = text.split(" ");
-  const first: string[] = [];
-  let length = 0;
+  const lines: string[] = [];
+  let line = "";
   for (const word of words) {
-    if (length + word.length + 1 > 48 && first.length > 0) break;
-    first.push(word);
-    length += word.length + 1;
+    if (line && line.length + word.length + 1 > limit) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
   }
-  return [first.join(" "), words.slice(first.length).join(" ") || null];
+  if (line) lines.push(line);
+  return lines;
 }
 
 function Diagram({ diagram, progress }: { diagram: LessonDiagram; progress: number }) {
@@ -142,6 +146,17 @@ function Diagram({ diagram, progress }: { diagram: LessonDiagram; progress: numb
 }
 
 export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: WhiteboardProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setCompact(entry.contentRect.width < 640);
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
   const point: LessonPoint | undefined = lesson.points[pointIndex];
   if (!point) return null;
 
@@ -150,7 +165,9 @@ export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: Whiteb
 
   return (
     <svg
-      viewBox="0 0 1200 700"
+      ref={svgRef}
+      direction="ltr"
+      viewBox={compact ? "0 0 700 1000" : "0 0 1200 700"}
       className="h-full w-full"
       role="img"
       aria-label={`السبورة: ${point.title}`}
@@ -170,18 +187,31 @@ export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: Whiteb
       </defs>
 
       <text
-        x="1120"
+        x={compact ? 650 : 1120}
         y="62"
         textAnchor="end"
         className="fill-muted-foreground font-sans text-[21px]"
       >
-        {lesson.title}
+        {splitBoardLine(lesson.title, compact ? 42 : 80).map((line, index) => (
+          <tspan key={index} x={compact ? 650 : 1120} dy={index ? 27 : 0}>
+            {line}
+          </tspan>
+        ))}
       </text>
-      <text x="1120" y="130" textAnchor="end" className="fill-ink font-board text-[46px] font-bold">
-        {point.title}
+      <text
+        x={compact ? 650 : 1120}
+        y="140"
+        textAnchor="end"
+        className={`fill-ink font-board font-bold ${compact ? "text-[38px]" : "text-[46px]"}`}
+      >
+        {splitBoardLine(point.title, compact ? 28 : 60).map((line, index) => (
+          <tspan key={index} x={compact ? 650 : 1120} dy={index ? 44 : 0}>
+            {line}
+          </tspan>
+        ))}
       </text>
       <path
-        d="M1120 150 C960 143 820 158 720 149"
+        d={compact ? "M650 210 Q450 218 270 211" : "M1120 160 C960 153 820 168 720 159"}
         className="fill-none stroke-marker"
         strokeWidth="7"
         strokeLinecap="round"
@@ -191,8 +221,10 @@ export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: Whiteb
       {point.cues.map((cue, index) => {
         const progress = index < cueIndex ? 1 : index === cueIndex ? cueProgress : 0;
         if (progress <= 0) return null;
-        const y = 205 + index * 78;
-        const lines = splitBoardLine(cue.text);
+        const y = compact ? 270 + index * 130 : 220 + index * 78;
+        const lines = splitBoardLine(cue.text, compact ? 28 : 48);
+        const right = compact ? 615 : 1085;
+        const revealWidth = compact ? 580 : 1030;
         const clipId = `cue-${pointIndex}-${index}`;
         const colorClass =
           cue.tone === "example"
@@ -206,36 +238,35 @@ export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: Whiteb
             <defs>
               <clipPath id={clipId}>
                 <rect
-                  x={1090 - 1030 * progress}
+                  x={right + 5 - revealWidth * progress}
                   y={y - 48}
-                  width={1030 * progress + 40}
-                  height="105"
+                  width={revealWidth * progress + 40}
+                  height={compact ? 130 : 105}
                 />
               </clipPath>
             </defs>
             <circle
-              cx="1118"
+              cx={compact ? 650 : 1118}
               cy={y - 10}
               r={7 * Math.min(1, progress * 3)}
               className="fill-marker"
             />
             <text
-              x="1085"
+              x={right}
               y={y}
               textAnchor="end"
               clipPath={`url(#${clipId})`}
               className={`${colorClass} font-board text-[32px]`}
             >
-              <tspan x="1085">{lines[0]}</tspan>
-              {lines[1] ? (
-                <tspan x="1085" dy="37">
-                  {lines[1]}
+              {lines.map((line, lineIndex) => (
+                <tspan key={lineIndex} x={right} dy={lineIndex ? 37 : 0}>
+                  {line}
                 </tspan>
-              ) : null}
+              ))}
             </text>
             {cue.tone === "formula" ? (
               <path
-                d={`M1085 ${y + 18} L ${1085 - 500 * progress} ${y + 18}`}
+                d={`M${right} ${y + lines.length * 37 - 12} L ${right - 500 * progress} ${y + lines.length * 37 - 12}`}
                 className="fill-none stroke-primary-soft"
                 strokeWidth="5"
                 strokeLinecap="round"
@@ -245,7 +276,9 @@ export function Whiteboard({ lesson, pointIndex, cueIndex, cueProgress }: Whiteb
         );
       })}
 
-      <Diagram diagram={point.diagram} progress={diagramProgress} />
+      <g transform={compact ? "translate(0 490) scale(0.58)" : undefined}>
+        <Diagram diagram={point.diagram} progress={diagramProgress} />
+      </g>
     </svg>
   );
 }

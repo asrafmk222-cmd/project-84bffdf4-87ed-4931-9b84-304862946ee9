@@ -103,6 +103,7 @@ export function LessonWorkspace() {
       if (!lesson) return;
       const version = ++requestVersionRef.current;
       audioRef.current?.pause();
+      audioRef.current = null;
       if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
       setPointIndex(targetPoint);
       setCueIndex(targetCue);
@@ -368,6 +369,7 @@ export function LessonWorkspace() {
           type="file"
           accept=".pdf,image/jpeg,image/png,image/webp"
           className="sr-only"
+          style={{}}
           onChange={onFileChange}
           aria-label="ملف الدرس"
         />
