@@ -15,13 +15,31 @@ export const analyzeLessonFile = createServerFn({ method: "POST" })
     return { file };
   })
   .handler(async ({ data }) => {
-    const { explainLesson } = await import("./lesson.server");
-    return explainLesson(data.file);
+    const { explainLesson, creditErrorMessage } = await import("./lesson.server");
+    try {
+      return await explainLesson(data.file);
+    } catch (error) {
+      return {
+        error:
+          error instanceof Error && error.message === creditErrorMessage
+            ? creditErrorMessage
+            : "تعذّر تحليل الدرس. جرّب ملفًا أوضح أو أعد المحاولة.",
+      };
+    }
   });
 
 export const synthesizeNarration = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ text: z.string().min(8).max(600) }).parse(input))
   .handler(async ({ data }) => {
-    const { synthesizeArabic } = await import("./lesson.server");
-    return synthesizeArabic(data.text);
+    const { synthesizeArabic, creditErrorMessage } = await import("./lesson.server");
+    try {
+      return await synthesizeArabic(data.text);
+    } catch (error) {
+      return {
+        error:
+          error instanceof Error && error.message === creditErrorMessage
+            ? creditErrorMessage
+            : "تعذّر تجهيز الصوت الآن. اضغط استكمال لإعادة المحاولة.",
+      };
+    }
   });

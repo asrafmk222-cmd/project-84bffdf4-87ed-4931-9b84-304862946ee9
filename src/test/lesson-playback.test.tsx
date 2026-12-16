@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ analyze: vi.fn(), synthesize: vi.fn() }));
@@ -12,7 +12,10 @@ vi.mock("@/components/whiteboard", () => ({ Whiteboard: () => null }));
 
 import { LessonWorkspace } from "@/components/lesson-workspace";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("resumes the selected cue rather than replaying old audio when preparation was paused", async () => {
   const players: FakeAudio[] = [];
@@ -63,7 +66,7 @@ it("resumes the selected cue rather than replaying old audio when preparation wa
       <LessonWorkspace />
     </QueryClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText("ملف الدرس"), {
+  fireEvent.change(await screen.findByLabelText("ملف الدرس"), {
     target: { files: [new File(["lesson"], "lesson.png", { type: "image/png" })] },
   });
   fireEvent.click(await screen.findByRole("button", { name: "تشغيل" }));
@@ -76,4 +79,18 @@ it("resumes the selected cue rather than replaying old audio when preparation wa
   resolveNext({ audio: "AA==", contentType: "audio/wav" });
   await waitFor(() => expect(players).toHaveLength(2));
   expect(players[1]?.play).toHaveBeenCalledTimes(1);
+});
+
+it("shows the credit remedy instead of blaming the uploaded file", async () => {
+  const error = "توقف الذكاء الاصطناعي لعدم توفر رصيد. راجع رصيد Lovable قبل إعادة المحاولة.";
+  mocks.analyze.mockResolvedValue({ error });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LessonWorkspace />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(await screen.findByLabelText("ملف الدرس"), {
+    target: { files: [new File(["lesson"], "lesson.pdf", { type: "application/pdf" })] },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(error);
 });

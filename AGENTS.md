@@ -34,4 +34,7 @@ use the editor.
 - Keep lesson-file analysis and Arabic speech generation in `src/lib/lesson.server.ts`, called through server functions; lesson media and credentials must never ship to the browser.
 - Model each lesson as ordered points containing spoken cues. Audio playback drives cue reveal and automatic sequencing so board writing and narration stay aligned.
 - Give the lesson SVG its own LTR coordinate direction while retaining Arabic text, and adapt its viewBox to the measured width so RTL page inheritance cannot clip writing or shrink phone text.
+- Mirror lesson validation limits in the Gateway structured-output schema so generated diagrams cannot invalidate an otherwise usable lesson.
+- Return sanitized recoverable service errors as DTOs from lesson server functions so credit remedies remain visible in production without exposing provider details.
+- Render the file input inside ClientOnly to avoid hydration differences from preview file-input instrumentation.
 

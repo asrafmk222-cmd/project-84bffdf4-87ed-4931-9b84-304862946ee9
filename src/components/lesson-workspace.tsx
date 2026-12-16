@@ -1,4 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
+import { ClientOnly } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -51,10 +52,12 @@ export function LessonWorkspace() {
   const synthesize = useServerFn(synthesizeNarration);
 
   const analysis = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: async (file: File) => {
       const form = new FormData();
       form.append("file", file);
-      return analyze({ data: form });
+      const result = await analyze({ data: form });
+      if ("error" in result) throw new Error(result.error);
+      return result;
     },
     onSuccess: (result) => {
       requestVersionRef.current += 1;
@@ -77,7 +80,10 @@ export function LessonWorkspace() {
       if (cached) return cached;
 
       const request = synthesize({ data: { text: cue.narration } })
-        .then((result) => audioFromBase64(result.audio, result.contentType))
+        .then((result) => {
+          if ("error" in result) throw new Error(result.error);
+          return audioFromBase64(result.audio, result.contentType);
+        })
         .catch((error: unknown) => {
           audioCacheRef.current.delete(key);
           throw error;
@@ -144,10 +150,14 @@ export function LessonWorkspace() {
 
         const next = getNextPosition(lesson, { pointIndex: targetPoint, cueIndex: targetCue });
         if (next) void ensureAudio(lesson, next.pointIndex, next.cueIndex).catch(() => {});
-      } catch {
+      } catch (error) {
         if (version !== requestVersionRef.current) return;
         setPlayback("paused");
-        setPlayerError("تعذّر تجهيز الصوت الآن. اضغط استكمال لإعادة المحاولة.");
+        setPlayerError(
+          error instanceof Error && error.message.startsWith("توقف الذكاء الاصطناعي")
+            ? error.message
+            : "تعذّر تجهيز الصوت الآن. اضغط استكمال لإعادة المحاولة.",
+        );
       }
     },
     [animateAudio, ensureAudio, lesson],
@@ -364,15 +374,16 @@ export function LessonWorkspace() {
           ) : null}
         </div>
 
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".pdf,image/jpeg,image/png,image/webp"
-          className="sr-only"
-          style={{}}
-          onChange={onFileChange}
-          aria-label="ملف الدرس"
-        />
+        <ClientOnly>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".pdf,image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={onFileChange}
+            aria-label="ملف الدرس"
+          />
+        </ClientOnly>
 
         {lesson && !analysis.isPending ? (
           <div className="pt-4">
@@ -425,7 +436,9 @@ export function LessonWorkspace() {
             className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-destructive"
             role="alert"
           >
-            {playerError || "تعذّر تحليل الدرس. جرّب ملفًا أوضح أو أعد المحاولة."}
+            {playerError ||
+              analysis.error?.message ||
+              "تعذّر تحليل الدرس. جرّب ملفًا أوضح أو أعد المحاولة."}
           </p>
         ) : null}
       </main>

@@ -7,7 +7,7 @@ const lessonJsonSchema = {
   additionalProperties: false,
   required: ["title", "points"],
   properties: {
-    title: { type: "string" },
+    title: { type: "string", minLength: 2, maxLength: 100 },
     points: {
       type: "array",
       minItems: 3,
@@ -17,7 +17,7 @@ const lessonJsonSchema = {
         additionalProperties: false,
         required: ["title", "cues", "diagram"],
         properties: {
-          title: { type: "string" },
+          title: { type: "string", minLength: 2, maxLength: 80 },
           cues: {
             type: "array",
             minItems: 2,
@@ -27,8 +27,8 @@ const lessonJsonSchema = {
               additionalProperties: false,
               required: ["text", "narration", "tone"],
               properties: {
-                text: { type: "string" },
-                narration: { type: "string" },
+                text: { type: "string", minLength: 2, maxLength: 90 },
+                narration: { type: "string", minLength: 8, maxLength: 600 },
                 tone: { type: "string", enum: ["idea", "detail", "example", "formula"] },
               },
             },
@@ -39,7 +39,11 @@ const lessonJsonSchema = {
             required: ["kind", "labels"],
             properties: {
               kind: { type: "string", enum: ["none", "flow", "compare", "cycle"] },
-              labels: { type: "array", maxItems: 4, items: { type: "string" } },
+              labels: {
+                type: "array",
+                maxItems: 4,
+                items: { type: "string", minLength: 1, maxLength: 28 },
+              },
             },
           },
         },
@@ -47,6 +51,15 @@ const lessonJsonSchema = {
     },
   },
 } as const;
+
+export const creditErrorMessage =
+  "توقف الذكاء الاصطناعي لعدم توفر رصيد. راجع رصيد Lovable قبل إعادة المحاولة.";
+
+function serviceError(error: unknown, fallback: string): Error {
+  return new Error(
+    error instanceof GatewayError && error.httpStatus === 402 ? creditErrorMessage : fallback,
+  );
+}
 
 const lessonPrompt = `أنت معلم خبير ومصمم شرح سبوري. اقرأ الملف المرفق كاملًا، بما فيه النصوص والصور والجداول، ثم حوّله إلى درس عربي واضح مبني على محتواه فقط.
 
@@ -130,7 +143,7 @@ export async function explainLesson(file: File): Promise<Lesson> {
     return lessonSchema.parse(JSON.parse(output));
   } catch (error) {
     logGatewayError("Lesson analysis failed", error);
-    throw new Error("تعذّر فهم هذا الملف وتحويله إلى درس.");
+    throw serviceError(error, "تعذّر فهم هذا الملف وتحويله إلى درس.");
   }
 }
 
@@ -194,6 +207,6 @@ export async function synthesizeArabic(text: string) {
     };
   } catch (error) {
     logGatewayError("Arabic narration failed", error);
-    throw new Error("تعذّر تجهيز الصوت لهذه الجملة.");
+    throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
