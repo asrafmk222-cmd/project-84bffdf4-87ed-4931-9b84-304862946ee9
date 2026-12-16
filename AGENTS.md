@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+
+- Keep lesson-file analysis and Arabic speech generation in `src/lib/lesson.server.ts`, called through server functions; lesson media and credentials must never ship to the browser.
+- Model each lesson as ordered points containing spoken cues. Audio playback drives cue reveal and automatic sequencing so board writing and narration stay aligned.
+

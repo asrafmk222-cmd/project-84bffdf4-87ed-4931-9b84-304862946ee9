@@ -1,0 +1,27 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const acceptedTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
+export const analyzeLessonFile = createServerFn({ method: "POST" })
+  .inputValidator((input) => {
+    if (!(input instanceof FormData)) throw new Error("الملف غير صالح.");
+    const file = input.get("file");
+    if (!(file instanceof File)) throw new Error("اختر ملف PDF أو صورة.");
+    if (!acceptedTypes.has(file.type)) throw new Error("صيغة الملف غير مدعومة.");
+    if (file.size === 0 || file.size > 15 * 1024 * 1024) {
+      throw new Error("حجم الملف يجب أن يكون أقل من 15 ميجابايت.");
+    }
+    return { file };
+  })
+  .handler(async ({ data }) => {
+    const { explainLesson } = await import("./lesson.server");
+    return explainLesson(data.file);
+  });
+
+export const synthesizeNarration = createServerFn({ method: "POST" })
+  .inputValidator((input) => z.object({ text: z.string().min(8).max(600) }).parse(input))
+  .handler(async ({ data }) => {
+    const { synthesizeArabic } = await import("./lesson.server");
+    return synthesizeArabic(data.text);
+  });
