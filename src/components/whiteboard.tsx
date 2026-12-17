@@ -196,7 +196,7 @@ export function Whiteboard({
   const currentCue = point?.cues[cueIndex];
   const currentText = currentCue?.text ?? "";
 
-  // الكتابة مستقلة تمامًا عن تقدم الصوت.
+  // إظهار الكلمات تدريجيًا بسرعة مناسبة للقراءة.
   useEffect(() => {
     if (!currentText) {
       setWritingProgress(0);
@@ -209,10 +209,12 @@ export function Whiteboard({
 
     setWritingProgress(0);
 
-    const characters = Array.from(currentText);
+    const words = currentText.trim().split(/\s+/).filter(Boolean);
+
+    // نحو 450 مللي ثانية لكل كلمة، مع حد أدنى وأقصى.
     const duration = Math.min(
-      3000,
-      Math.max(900, characters.length * 65),
+      18000,
+      Math.max(3500, words.length * 450),
     );
 
     const animate = (timestamp: number) => {
@@ -331,9 +333,9 @@ export function Whiteboard({
               ? writingProgress
               : 0;
 
-        const characters = Array.from(cue.text);
-        const visibleCount = Math.ceil(characters.length * progress);
-        const visibleText = characters.slice(0, visibleCount).join("");
+        const words = cue.text.trim().split(/\s+/).filter(Boolean);
+        const visibleCount = Math.ceil(words.length * progress);
+        const visibleText = words.slice(0, visibleCount).join(" ");
 
         if (!visibleText) return null;
 
