@@ -10,30 +10,20 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { analyzeLessonText, synthesizeNarration } from "@/lib/lesson.functions";
-import { getLessonProgress, getNextPosition, getWritingProgress, type Lesson } from "@/lib/lesson";
+import { analyzeLessonText } from "@/lib/lesson.functions";
+import {
+  getLessonProgress,
+  getNextPosition,
+  type Lesson,
+} from "@/lib/lesson";
 import { Whiteboard } from "./whiteboard";
 
 type Playback = "idle" | "loading" | "playing" | "paused" | "ended";
-type AudioAsset = { url: string };
 type StartAt = (pointIndex: number, cueIndex: number) => Promise<void>;
 
-function audioFromBase64(audio: string, contentType: string): AudioAsset {
-  const binary = atob(audio);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return {
-    url: URL.createObjectURL(new Blob([bytes], { type: contentType })),
-  };
-}
-
 export function LessonWorkspace() {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const animationRef = useRef<number | null>(null);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const requestVersionRef = useRef(0);
-  const audioCacheRef = useRef(new Map<string, Promise<AudioAsset>>());
   const startAtRef = useRef<StartAt>(async () => {});
 
   const [lesson, setLesson] = useState<Lesson | null>(null);
@@ -45,7 +35,6 @@ export function LessonWorkspace() {
   const [playerError, setPlayerError] = useState("");
 
   const analyze = useServerFn(analyzeLessonText);
-  const synthesize = useServerFn(synthesizeNarration);
 
   const analysis = useMutation({
     mutationFn: async (text: string) => {
@@ -55,67 +44,28 @@ export function LessonWorkspace() {
     },
     onSuccess: (result) => {
       requestVersionRef.current += 1;
-      audioRef.current?.pause();
+      window.speechSynthesis.cancel();
+
       setLesson(result);
       setPointIndex(0);
       setCueIndex(0);
       setCueProgress(0);
       setPlayback("idle");
       setPlayerError("");
-      audioCacheRef.current.clear();
     },
   });
-
-  const ensureAudio = useCallback(
-    (targetLesson: Lesson, targetPoint: number, targetCue: number) => {
-      const cue = targetLesson.points[targetPoint]?.cues[targetCue];
-      if (!cue) return Promise.reject(new Error("Missing narration"));
-
-      const key = `${targetLesson.title}:${targetPoint}:${targetCue}`;
-      const cached = audioCacheRef.current.get(key);
-      if (cached) return cached;
-
-      const request = synthesize({ data: { text: cue.narration } })
-        .then((result) => {
-          if ("error" in result) throw new Error(result.error);
-          return audioFromBase64(result.audio, result.contentType);
-        })
-        .catch((error: unknown) => {
-          audioCacheRef.current.delete(key);
-          throw error;
-        });
-
-      audioCacheRef.current.set(key, request);
-      return request;
-    },
-    [synthesize],
-  );
-
-  const animateAudio = useCallback((audio: HTMLAudioElement) => {
-    if (animationRef.current !== null) {
-      cancelAnimationFrame(animationRef.current);
-    }
-
-    const tick = () => {
-      if (audioRef.current !== audio || audio.paused) return;
-      setCueProgress(getWritingProgress(audio.currentTime, audio.duration));
-      animationRef.current = requestAnimationFrame(tick);
-    };
-
-    animationRef.current = requestAnimationFrame(tick);
-  }, []);
 
   const startAt = useCallback<StartAt>(
     async (targetPoint, targetCue) => {
       if (!lesson) return;
 
-      const version = ++requestVersionRef.current;
-      audioRef.current?.pause();
-      audioRef.current = null;
+      const cue = lesson.points[targetPoint]?.cues[targetCue];
+      if (!cue) return;
 
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-      }
+      const version = ++requestVersionRef.current;
+
+      window.speechSynthesis.cancel();
+      utteranceRef.current = null;
 
       setPointIndex(targetPoint);
       setCueIndex(targetCue);
@@ -123,45 +73,50 @@ export function LessonWorkspace() {
       setPlayback("loading");
       setPlayerError("");
 
-      try {
-        const asset = await ensureAudio(lesson, targetPoint, targetCue);
+      if (!("speechSynthesis" in window)) {
+        setPlayback("paused");
+        setPlayerError("متصفحك لا يدعم القراءة الصوتية.");
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(cue.narration);
+
+      utterance.lang = "ar";
+      utterance.rate = 0.92;
+      utterance.pitch = 1;
+
+      const voices = window.speechSynthesis.getVoices();
+      const arabicVoice = voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith("ar")
+      );
+
+      if (arabicVoice) {
+        utterance.voice = arabicVoice;
+      }
+
+      utteranceRef.current = utterance;
+
+      utterance.onstart = () => {
+        if (version === requestVersionRef.current) {
+          setPlayback("playing");
+        }
+      };
+
+      utterance.onboundary = (event) => {
+        if (
+          version === requestVersionRef.current &&
+          cue.narration.length > 0
+        ) {
+          setCueProgress(
+            Math.min(0.98, event.charIndex / cue.narration.length)
+          );
+        }
+      };
+
+      utterance.onend = () => {
         if (version !== requestVersionRef.current) return;
 
-        const audio = new Audio(asset.url);
-        audio.preload = "auto";
-        audioRef.current = audio;
-
-        audio.onended = () => {
-          if (version !== requestVersionRef.current) return;
-
-          setCueProgress(1);
-          const next = getNextPosition(lesson, {
-            pointIndex: targetPoint,
-            cueIndex: targetCue,
-          });
-
-          if (next) {
-            void startAtRef.current(next.pointIndex, next.cueIndex);
-          } else {
-            setPlayback("ended");
-          }
-        };
-
-        audio.onerror = () => {
-          if (version !== requestVersionRef.current) return;
-          setPlayback("paused");
-          setPlayerError("تعذّر تشغيل الصوت. اضغط استكمال للمحاولة مرة أخرى.");
-        };
-
-        await audio.play();
-
-        if (version !== requestVersionRef.current) {
-          audio.pause();
-          return;
-        }
-
-        setPlayback("playing");
-        animateAudio(audio);
+        setCueProgress(1);
 
         const next = getNextPosition(lesson, {
           pointIndex: targetPoint,
@@ -169,20 +124,29 @@ export function LessonWorkspace() {
         });
 
         if (next) {
-          void ensureAudio(lesson, next.pointIndex, next.cueIndex).catch(() => {});
+          void startAtRef.current(next.pointIndex, next.cueIndex);
+        } else {
+          setPlayback("ended");
         }
-      } catch (error) {
-        if (version !== requestVersionRef.current) return;
+      };
+
+      utterance.onerror = (event) => {
+        if (
+          version !== requestVersionRef.current ||
+          event.error === "canceled"
+        ) {
+          return;
+        }
 
         setPlayback("paused");
         setPlayerError(
-          error instanceof Error
-            ? error.message
-            : "تعذّر تجهيز الصوت الآن. اضغط استكمال لإعادة المحاولة.",
+          "تعذّر تشغيل الصوت. تأكد من توفر صوت عربي على جهازك."
         );
-      }
+      };
+
+      window.speechSynthesis.speak(utterance);
     },
-    [animateAudio, ensureAudio, lesson],
+    [lesson]
   );
 
   useEffect(() => {
@@ -190,23 +154,9 @@ export function LessonWorkspace() {
   }, [startAt]);
 
   useEffect(() => {
-    const cache = audioCacheRef.current;
-
     return () => {
       requestVersionRef.current += 1;
-      audioRef.current?.pause();
-
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-      }
-
-      for (const request of cache.values()) {
-        void request
-          .then((asset) => URL.revokeObjectURL(asset.url))
-          .catch(() => {});
-      }
-
-      cache.clear();
+      window.speechSynthesis?.cancel();
     };
   }, [lesson]);
 
@@ -214,34 +164,22 @@ export function LessonWorkspace() {
     if (!lesson) return;
 
     if (playback === "playing") {
-      audioRef.current?.pause();
-
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-      }
-
+      window.speechSynthesis.pause();
       setPlayback("paused");
       return;
     }
 
     if (playback === "loading") {
       requestVersionRef.current += 1;
+      window.speechSynthesis.cancel();
       setPlayback("paused");
       return;
     }
 
-    if (playback === "paused" && audioRef.current && !audioRef.current.ended) {
-      const audio = audioRef.current;
-
-      void audio
-        .play()
-        .then(() => {
-          setPlayback("playing");
-          setPlayerError("");
-          animateAudio(audio);
-        })
-        .catch(() => setPlayerError("اضغط استكمال مرة أخرى لتشغيل الصوت."));
-
+    if (playback === "paused" && utteranceRef.current) {
+      window.speechSynthesis.resume();
+      setPlayback("playing");
+      setPlayerError("");
       return;
     }
 
@@ -256,15 +194,12 @@ export function LessonWorkspace() {
   const goToPoint = (nextPoint: number) => {
     if (!lesson || !lesson.points[nextPoint]) return;
 
-    const shouldContinue = playback === "playing" || playback === "loading";
+    const shouldContinue =
+      playback === "playing" || playback === "loading";
 
     requestVersionRef.current += 1;
-    audioRef.current?.pause();
-    audioRef.current = null;
-
-    if (animationRef.current !== null) {
-      cancelAnimationFrame(animationRef.current);
-    }
+    window.speechSynthesis.cancel();
+    utteranceRef.current = null;
 
     setPointIndex(nextPoint);
     setCueIndex(0);
@@ -305,6 +240,7 @@ export function LessonWorkspace() {
           : "تشغيل";
 
   const currentPoint = lesson?.points[pointIndex];
+
   const lessonProgress = lesson
     ? getLessonProgress(lesson, { pointIndex, cueIndex })
     : 0;
@@ -325,6 +261,7 @@ export function LessonWorkspace() {
           <button
             type="button"
             onClick={() => {
+              window.speechSynthesis.cancel();
               setLesson(null);
               setPlayerError("");
               setPlayback("idle");
@@ -460,8 +397,13 @@ export function LessonWorkspace() {
         ) : null}
 
         {(playerError || analysis.isError) && !analysis.isPending ? (
-          <p className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-destructive" role="alert">
-            {playerError || analysis.error?.message || "تعذّر تحليل الدرس. حاول مجددًا."}
+          <p
+            className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-destructive"
+            role="alert"
+          >
+            {playerError ||
+              analysis.error?.message ||
+              "تعذّر تحليل الدرس. حاول مجددًا."}
           </p>
         ) : null}
       </main>
