@@ -1,6 +1,5 @@
 
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
-import { extractText } from "unpdf";
 import { lessonSchema, type Lesson } from "./lesson";
 
 export const creditErrorMessage =
@@ -52,13 +51,7 @@ const lessonPrompt = `أنت معلم خبير ومصمم شرح سبوري.
 - لا تضف اختبارات أو أسئلة.
 - أعد JSON صالحًا فقط دون Markdown.`;
 
-type GroqPart =
-  | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } };
-
-async function askGroq(
-  content: string | GroqPart[],
-): Promise<Lesson> {
+async function askGroq(content: string): Promise<Lesson> {
   const apiKey = process.env.GROQ_API_KEY;
 
   if (!apiKey) {
@@ -112,69 +105,25 @@ async function askGroq(
   return lessonSchema.parse(JSON.parse(output));
 }
 
-export async function explainLesson(file: File): Promise<Lesson> {
+export async function explainLessonText(text: string): Promise<Lesson> {
   try {
-    if (file.type === "application/pdf") {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-
-      const extracted = await extractText(bytes, {
-        mergePages: true,
-      });
-
-      const text =
-        typeof extracted.text === "string"
-          ? extracted.text
-          : extracted.text.join("\n");
-
-      if (text.trim().length < 40) {
-        throw new Error(
-          "لم أجد نصًا قابلًا للاستخراج. قد يكون PDF مصورًا؛ جرّبي رفع صورة واضحة للصفحة.",
-        );
-      }
-
-      return await askGroq(
-        "حلّل نص الدرس التالي وحوّله إلى شرح سبوري:\n\n" +
-          text.slice(0, 60000),
-      );
+    if (text.trim().length < 40) {
+      throw new Error("نص الدرس قصير جدًا.");
     }
 
-    const base64 = Buffer.from(
-      await file.arrayBuffer(),
-    ).toString("base64");
-
-    return await askGroq([
-      {
-        type: "text",
-        text: "اقرأ الصورة وحلّل الدرس الظاهر فيها وحوّله إلى شرح سبوري.",
-      },
-      {
-        type: "image_url",
-        image_url: {
-          url: `data:${file.type};base64,${base64}`,
-        },
-      },
-    ]);
+    return await askGroq(
+      "حلّل نص الدرس التالي وحوّله إلى شرح سبوري:\n\n" +
+        text.slice(0, 30000),
+    );
   } catch (error) {
     console.error("Lesson analysis failed:", error);
 
-    if (
-      error instanceof Error &&
-      error.message.startsWith("لم أجد نصًا")
-    ) {
-      throw error;
-    }
-
-    if (
-      error instanceof Error &&
-      error.name === "TimeoutError"
-    ) {
-      throw new Error(
-        "استغرق تحليل الدرس وقتًا طويلًا. حاول بصورة أصغر أو أوضح.",
-      );
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error("استغرق تحليل الدرس وقتًا طويلًا. حاول مجددًا.");
     }
 
     throw new Error(
-      "تعذّر تحليل الدرس عبر خدمة الذكاء الاصطناعي. تحقق من إعداد Groq وحاول مجددًا.",
+      error instanceof Error ? error.message : "تعذّر تحليل الدرس.",
     );
   }
 }
@@ -255,9 +204,6 @@ export async function synthesizeArabic(text: string) {
     };
   } catch (error) {
     console.error("Arabic narration failed:", error);
-    throw serviceError(
-      error,
-      "تعذّر تجهيز الصوت لهذه الجملة.",
-    );
+    throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
