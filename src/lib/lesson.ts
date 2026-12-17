@@ -1,17 +1,30 @@
+
 import { z } from "zod";
 
 export const cueSchema = z
   .object({
-    text: z.string().min(2).max(90),
-    narration: z.string().min(8).max(600),
+    text: z.string().min(8).max(900),
+    narration: z.string().min(8).max(900),
     tone: z.enum(["idea", "detail", "example", "formula"]),
   })
   .strict();
 
 export const diagramSchema = z
   .object({
-    kind: z.enum(["none", "flow", "compare", "cycle"]),
-    labels: z.array(z.string().min(1).max(28)).max(4),
+    kind: z.enum([
+      "none",
+      "flow",
+      "compare",
+      "cycle",
+      "mindmap",
+      "table",
+    ]),
+    labels: z.array(z.string().min(1).max(60)).max(12),
+    headers: z.array(z.string().min(1).max(60)).max(4).optional(),
+    rows: z
+      .array(z.array(z.string().max(100)).max(4))
+      .max(8)
+      .optional(),
   })
   .strict();
 
@@ -43,38 +56,63 @@ export interface LessonPosition {
   cueIndex: number;
 }
 
-export function getNextPosition(lesson: Lesson, position: LessonPosition): LessonPosition | null {
+export function getNextPosition(
+  lesson: Lesson,
+  position: LessonPosition,
+): LessonPosition | null {
   const point = lesson.points[position.pointIndex];
   if (!point) return null;
 
   if (position.cueIndex + 1 < point.cues.length) {
-    return { pointIndex: position.pointIndex, cueIndex: position.cueIndex + 1 };
+    return {
+      pointIndex: position.pointIndex,
+      cueIndex: position.cueIndex + 1,
+    };
   }
 
   if (position.pointIndex + 1 < lesson.points.length) {
-    return { pointIndex: position.pointIndex + 1, cueIndex: 0 };
+    return {
+      pointIndex: position.pointIndex + 1,
+      cueIndex: 0,
+    };
   }
 
   return null;
 }
 
-export function getWritingProgress(currentTime: number, duration: number): number {
-  if (!Number.isFinite(currentTime) || !Number.isFinite(duration) || duration <= 0) {
+export function getWritingProgress(
+  currentTime: number,
+  duration: number,
+): number {
+  if (
+    !Number.isFinite(currentTime) ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  ) {
     return 0;
   }
 
-  // Reserve the end of the spoken sentence for reading the completed line.
   return Math.min(1, Math.max(0, currentTime / (duration * 0.82)));
 }
 
-export function getLessonProgress(lesson: Lesson, position: LessonPosition): number {
-  const total = lesson.points.reduce((sum, point) => sum + point.cues.length, 0);
+export function getLessonProgress(
+  lesson: Lesson,
+  position: LessonPosition,
+): number {
+  const total = lesson.points.reduce(
+    (sum, point) => sum + point.cues.length,
+    0,
+  );
+
   if (total === 0) return 0;
 
   let completed = 0;
+
   for (let index = 0; index < position.pointIndex; index += 1) {
     completed += lesson.points[index]?.cues.length ?? 0;
   }
+
   completed += position.cueIndex;
+
   return Math.min(1, completed / total);
 }
