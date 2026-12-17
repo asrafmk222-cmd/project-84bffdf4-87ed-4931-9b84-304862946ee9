@@ -1,4 +1,3 @@
-
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import { lessonSchema, type Lesson } from "./lesson";
 
