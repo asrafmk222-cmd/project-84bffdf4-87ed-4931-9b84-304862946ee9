@@ -1,3 +1,4 @@
+
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -274,7 +275,13 @@ export function LessonWorkspace() {
       </header>
 
       <main className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col px-3 pb-4 sm:px-6 sm:pb-6">
-        <div className="relative flex min-h-[58svh] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-board-border bg-board shadow-board sm:min-h-[64svh]">
+        <div
+          className={`relative w-full rounded-2xl border border-board-border bg-board shadow-board ${
+            lesson && !analysis.isPending
+              ? "overflow-visible"
+              : "flex min-h-[58svh] flex-1 items-center justify-center overflow-hidden sm:min-h-[64svh]"
+          }`}
+        >
           <div className="absolute inset-x-0 top-0 z-10 h-1 bg-board-track">
             <div
               className="h-full bg-primary transition-[width] duration-500"
@@ -283,7 +290,7 @@ export function LessonWorkspace() {
           </div>
 
           {lesson && !analysis.isPending ? (
-            <div className="h-full min-h-[58svh] w-full p-2 sm:min-h-[64svh] sm:p-5">
+            <div className="w-full p-3 sm:p-6">
               <Whiteboard
                 lesson={lesson}
                 pointIndex={pointIndex}
