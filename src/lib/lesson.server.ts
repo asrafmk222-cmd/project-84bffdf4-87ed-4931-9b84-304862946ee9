@@ -39,10 +39,10 @@ const lessonPrompt = `أنت معلم خبير ومصمم شرح سبوري.
 }
 
 الشروط:
-- قسّم الدرس إلى 3–7 نقاط مرتبة.
-- لكل نقطة 2–4 لحظات شرح.
+- قسّم الدرس إلى 3–5 نقاط مرتبة.
+- لكل نقطة لحظتا شرح أو ثلاث.
 - text عبارة موجزة تظهر على السبورة.
-- narration شرح عربي واضح من 20–40 كلمة.
+- narration شرح عربي واضح من 12–25 كلمة.
 - tone من: idea أو detail أو example أو formula.
 - diagram.kind من: none أو flow أو compare أو cycle.
 - اشرح الأفكار تدريجيًا كمعلم، مع أمثلة عند الحاجة.
@@ -69,6 +69,7 @@ async function askGroq(
     "https://api.groq.com/openai/v1/chat/completions",
     {
       method: "POST",
+      signal: AbortSignal.timeout(90000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -81,7 +82,7 @@ async function askGroq(
         ],
         response_format: { type: "json_object" },
         temperature: 0.2,
-        max_completion_tokens: 6000,
+        max_completion_tokens: 3000,
       }),
     },
   );
@@ -161,6 +162,15 @@ export async function explainLesson(file: File): Promise<Lesson> {
       error.message.startsWith("لم أجد نصًا")
     ) {
       throw error;
+    }
+
+    if (
+      error instanceof Error &&
+      error.name === "TimeoutError"
+    ) {
+      throw new Error(
+        "استغرق تحليل الدرس وقتًا طويلًا. حاول بصورة أصغر أو أوضح.",
+      );
     }
 
     throw new Error(
