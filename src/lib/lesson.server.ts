@@ -13,52 +13,35 @@ function serviceError(error: unknown, fallback: string): Error {
   );
 }
 
-const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليمية تفاعلية.
+const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليمية.
 
-مهمتك تحويل نص الدرس إلى درس تعليمي متكامل، كأنك تشرح لطالب أمام سبورة حقيقية.
+حوّل نص الدرس إلى شرح تعليمي واضح ومنظم باللغة العربية السهلة.
 
-أسلوب الشرح:
-- اشرح بالعربية السهلة والواضحة.
-- لا تكتفِ بالعناوين أو الكلمات المفتاحية أو التعريفات المختصرة.
-- اشرح معنى كل مفهوم وكيف يعمل ولماذا يحدث وعلاقته ببقية المفاهيم.
-- ابدأ بالأساسيات ثم انتقل تدريجيًا إلى التفاصيل.
-- استخدم أمثلة توضيحية عند الحاجة.
-- اجعل كل فقرة مفهومة بذاتها.
+قواعد الشرح:
+- اشرح المفاهيم بوضوح، ولا تكتفِ بالعناوين.
+- ابدأ بالأساسيات ثم انتقل إلى التفاصيل.
+- استخدم أمثلة عند الحاجة.
 - تجنب الحشو والتكرار.
-
-النص والصوت:
-- حقل text هو النص الكامل الذي سيظهر على السبورة.
-- يجب أن يحتوي على شرح تعليمي مكتمل.
-- انسخ النص نفسه حرفيًا إلى narration دون اختصار أو إعادة صياغة.
-- يجب أن يكون narration مطابقًا تمامًا لـ text.
-
-الرسومات:
-- none: عندما لا يحتاج الشرح إلى رسم.
-- flow: لتوضيح تسلسل الخطوات.
-- compare: للمقارنة.
-- cycle: لتوضيح دورة متكررة.
-- mindmap: لإنشاء خريطة ذهنية.
-- table: لإنشاء جدول.
-- استخدم labels لبيانات الرسم.
-- استخدم headers لعناوين أعمدة الجدول وrows لبياناته.
-- لا تستخدم رسومات للزينة فقط.
-
-الدقة العلمية:
-- اعتمد على محتوى المصدر أساسًا.
-- لا تخترع حقائق أو قوانين أو أرقامًا.
-- حافظ على الرموز والوحدات والمصطلحات العلمية.
-- لا تخمّن المعلومات غير الواضحة.
-- لا تدّعِ أنك بحثت في الإنترنت.
+- اعتمد على النص المرسل ولا تخترع معلومات.
+- حافظ على الرموز والقوانين والوحدات العلمية.
 
 تنظيم الدرس:
-- قسّم الدرس إلى 3–5 محاور.
-- اجعل لكل محور 2–4 فقرات.
-- كل فقرة تشرح فكرة واحدة.
-- لا تتجاوز 900 حرف في text أو narration.
+- أنشئ 3 محاور بالضبط.
+- يجب أن يحتوي كل محور على فقرتين بالضبط.
+- لا تترك أي محور دون فقرتين.
+- كل فقرة تشرح فكرة واحدة بوضوح.
+- اجعل الفقرة مختصرة ومفيدة، من جملة إلى ثلاث جمل.
+- لا يتجاوز text أو narration مقدار 900 حرف.
+- انسخ text حرفيًا إلى narration.
 - استخدم idea للفكرة الأساسية، وdetail للتفاصيل، وexample للأمثلة، وformula للقوانين.
-- لا تضف اختبارات أو أسئلة.
 
-أعد JSON صالحًا فقط بهذه البنية:
+الرسومات:
+- اختر النوع المناسب: none أو flow أو compare أو cycle أو mindmap أو table.
+- استخدم labels لتوضيح الرسم.
+- استخدم headers وrows عند اختيار table.
+- لا تضف رسومات للزينة.
+
+أعد JSON صالحًا فقط، وفق البنية التالية:
 {
   "title": "عنوان الدرس",
   "points": [
@@ -66,9 +49,14 @@ const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليم�
       "title": "عنوان المحور",
       "cues": [
         {
-          "text": "الشرح الكامل الذي سيظهر على السبورة",
-          "narration": "النص نفسه حرفيًا",
+          "text": "الشرح الأول",
+          "narration": "الشرح الأول نفسه حرفيًا",
           "tone": "idea"
+        },
+        {
+          "text": "الشرح الثاني",
+          "narration": "الشرح الثاني نفسه حرفيًا",
+          "tone": "detail"
         }
       ],
       "diagram": {
@@ -81,7 +69,7 @@ const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليم�
   ]
 }
 
-تحقق من مطابقة narration للنص text حرفيًا، ومن صحة بنية JSON قبل إخراج النتيجة. لا تكتب أي شيء خارج JSON.`;
+تأكد من وجود 3 محاور، وفقرتين في كل محور، ومن تطابق narration مع text حرفيًا. لا تكتب أي شيء خارج JSON.`;
 
 async function askGroq(content: string): Promise<Lesson> {
   const apiKey = process.env.GROQ_API_KEY;
@@ -106,8 +94,8 @@ async function askGroq(content: string): Promise<Lesson> {
           { role: "user", content },
         ],
         response_format: { type: "json_object" },
-        temperature: 0.35,
-        max_completion_tokens: 6000,
+        temperature: 0.25,
+        max_completion_tokens: 900,
       }),
     },
   );
@@ -134,7 +122,62 @@ async function askGroq(content: string): Promise<Lesson> {
     throw new Error("Groq returned an empty response.");
   }
 
-  return lessonSchema.parse(JSON.parse(output));
+  const parsed = JSON.parse(output);
+
+  // معالجة المحور الذي يعيد فقرة واحدة تحتوي على أكثر من جملة.
+  // نقسم الفقرة إلى فقرتين دون اختراع معلومات جديدة.
+  if (Array.isArray(parsed.points)) {
+    for (const point of parsed.points) {
+      if (
+        !Array.isArray(point.cues) ||
+        point.cues.length !== 1
+      ) {
+        continue;
+      }
+
+      const cue = point.cues[0];
+
+      if (
+        typeof cue.text !== "string" ||
+        typeof cue.narration !== "string" ||
+        cue.text !== cue.narration
+      ) {
+        continue;
+      }
+
+      const sentences = cue.text
+        .match(/[^.!؟]+[.!؟]?/gu)
+        ?.map((sentence: string) => sentence.trim())
+        .filter((sentence: string) => sentence.length >= 8);
+
+      if (sentences && sentences.length >= 2) {
+        const middle = Math.ceil(sentences.length / 2);
+        const firstText = sentences.slice(0, middle).join(" ");
+        const secondText = sentences.slice(middle).join(" ");
+
+        if (
+          firstText.length <= 900 &&
+          secondText.length >= 8 &&
+          secondText.length <= 900
+        ) {
+          point.cues = [
+            {
+              text: firstText,
+              narration: firstText,
+              tone: cue.tone,
+            },
+            {
+              text: secondText,
+              narration: secondText,
+              tone: cue.tone,
+            },
+          ];
+        }
+      }
+    }
+  }
+
+  return lessonSchema.parse(parsed);
 }
 
 export async function explainLessonText(text: string): Promise<Lesson> {
