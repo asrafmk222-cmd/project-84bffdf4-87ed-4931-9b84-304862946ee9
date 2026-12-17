@@ -1,3 +1,4 @@
+
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import { lessonSchema, type Lesson } from "./lesson";
 
@@ -12,35 +13,51 @@ function serviceError(error: unknown, fallback: string): Error {
   );
 }
 
-const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليمية.
+const lessonPrompt = `أنت معلم متمكن، ومهمتك تحويل المادة المرسلة إلى درس مفهوم يُدرَّس على سبورة تعليمية.
 
-حوّل نص الدرس إلى شرح تعليمي واضح ومنظم باللغة العربية السهلة.
+هدفك أن يفهم الطالب الفكرة، لا أن يرى ملخصًا سريعًا أو عناوين عامة.
 
-قواعد الشرح:
-- اشرح المفاهيم بوضوح، ولا تكتفِ بالعناوين.
-- ابدأ بالأساسيات ثم انتقل إلى التفاصيل.
-- استخدم أمثلة عند الحاجة.
-- تجنب الحشو والتكرار.
-- اعتمد على النص المرسل ولا تخترع معلومات.
-- حافظ على الرموز والقوانين والوحدات العلمية.
+طريقة التدريس:
+- اقرأ النص كاملًا أولًا، وحدد موضوعه وأفكاره الأساسية وترتيبها والعلاقات بينها.
+- اشرح من الأساس إلى الأكثر تقدمًا، ولا تفترض أن الطالب يعرف المصطلحات.
+- لا تختصر الشرح لدرجة إسقاط خطوات الفهم.
+- قسّم الدرس إلى عدد المحاور الذي يحتاجه محتواه فعلًا، غالبًا من 3 إلى 8، دون عدد ثابت.
+- اجعل كل محور يعالج فكرة واحدة مترابطة.
+- ضع في كل محور من 1 إلى 6 بطاقات شرح بحسب الحاجة.
+- اجعل كل بطاقة تشرح نقطة واحدة، عادةً من جملتين إلى أربع جمل.
+- لا تكرر الأفكار ولا تضع عناوين عامة بلا شرح.
 
-تنظيم الدرس:
-- أنشئ 3 محاور بالضبط.
-- يجب أن يحتوي كل محور على فقرتين بالضبط.
-- لا تترك أي محور دون فقرتين.
-- كل فقرة تشرح فكرة واحدة بوضوح.
-- اجعل الفقرة مختصرة ومفيدة، من جملة إلى ثلاث جمل.
-- لا يتجاوز text أو narration مقدار 900 حرف.
+التعريفات:
+- عندما يظهر مصطلح يحتاج إلى تعريف، أنشئ بطاقة مستقلة tone="definition".
+- ضع اسم المصطلح في heading، واكتب التعريف في text.
+- لا تخلط اسم المصطلح بالتعريف في فقرة طويلة.
+
+الأمثلة:
+- أضف أمثلة ملموسة تساعد على الفهم.
+- استخدم tone="example" للأمثلة.
+- في المسائل الحسابية، اعرض مثالًا محلولًا خطوة بخطوة، واشرح سبب كل خطوة.
+- لا تخترع حقائق منسوبة إلى المصدر.
+- إذا أنشأت مثالًا افتراضيًا، وضّح أنه مثال توضيحي.
+
+القوانين:
+- استخدم tone="formula" للقوانين والمعادلات.
+- اكتب القانون بدقة، ثم وضّح معنى الرموز والوحدات وطريقة استخدامه.
+- لا تكتفِ بعرض المعادلة دون شرح.
+
+الدقة:
+- التزم بالمعلومات الموجودة في النص.
+- لا تخمّن المعلومات الناقصة.
+- حافظ على الأرقام والرموز والوحدات العلمية.
 - انسخ text حرفيًا إلى narration.
-- استخدم idea للفكرة الأساسية، وdetail للتفاصيل، وexample للأمثلة، وformula للقوانين.
+- لا يتجاوز text أو narration مقدار 900 حرف لكل بطاقة.
 
-الرسومات:
+الرسوم:
 - اختر النوع المناسب: none أو flow أو compare أو cycle أو mindmap أو table.
-- استخدم labels لتوضيح الرسم.
-- استخدم headers وrows عند اختيار table.
-- لا تضف رسومات للزينة.
+- لا تنشئ رسمًا للزينة.
+- استخدم labels واضحة ومختصرة.
+- في الجدول استخدم headers وrows متطابقة الأعمدة.
 
-أعد JSON صالحًا فقط، وفق البنية التالية:
+أعد JSON صالحًا فقط بهذه البنية:
 {
   "title": "عنوان الدرس",
   "points": [
@@ -48,19 +65,15 @@ const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليم�
       "title": "عنوان المحور",
       "cues": [
         {
-          "text": "الشرح الأول",
-          "narration": "الشرح الأول نفسه حرفيًا",
-          "tone": "idea"
-        },
-        {
-          "text": "الشرح الثاني",
-          "narration": "الشرح الثاني نفسه حرفيًا",
-          "tone": "detail"
+          "heading": "اسم المصطلح أو عنوان البطاقة",
+          "text": "شرح واضح ومتكامل",
+          "narration": "النص نفسه حرفيًا",
+          "tone": "definition"
         }
       ],
       "diagram": {
-        "kind": "mindmap",
-        "labels": ["المفهوم الرئيسي", "الفرع الأول"],
+        "kind": "none",
+        "labels": [],
         "headers": [],
         "rows": []
       }
@@ -68,7 +81,12 @@ const lessonPrompt = `أنت معلم خبير ومصمم سبورة تعليم�
   ]
 }
 
-تأكد من وجود 3 محاور، وفقرتين في كل محور، ومن تطابق narration مع text حرفيًا. لا تكتب أي شيء خارج JSON.`;
+قواعد نهائية:
+- أنشئ من 2 إلى 10 محاور حسب حجم الدرس.
+- أنشئ من 1 إلى 6 بطاقات في كل محور.
+- استخدم tone واحدًا من: idea أو detail أو definition أو example أو formula.
+- أعد جميع الحقول المطلوبة.
+- لا تكتب أي نص خارج JSON.`;
 
 async function askGroq(content: string): Promise<Lesson> {
   const apiKey = process.env.GROQ_API_KEY;
@@ -79,7 +97,6 @@ async function askGroq(content: string): Promise<Lesson> {
 
   let response: Response | null = null;
 
-  // إعادة المحاولة عند بلوغ حد الاستخدام المؤقت في Groq.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     response = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -87,7 +104,7 @@ async function askGroq(content: string): Promise<Lesson> {
         method: "POST",
         signal: AbortSignal.timeout(90000),
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          Authorization: \`Bearer \${apiKey}\`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -98,14 +115,12 @@ async function askGroq(content: string): Promise<Lesson> {
           ],
           response_format: { type: "json_object" },
           temperature: 0.25,
-          max_completion_tokens: 900,
+          max_completion_tokens: 2800,
         }),
       },
     );
 
-    if (response.ok) {
-      break;
-    }
+    if (response.ok) break;
 
     const details = await response.text();
 
@@ -116,7 +131,7 @@ async function askGroq(content: string): Promise<Lesson> {
     );
 
     if (response.status !== 429) {
-      throw new Error(`Groq request failed: ${response.status}`);
+      throw new Error(\`Groq request failed: \${response.status}\`);
     }
 
     if (attempt === 2) {
@@ -147,10 +162,6 @@ async function askGroq(content: string): Promise<Lesson> {
       Math.ceil(waitSeconds * 1000) + 1000,
     );
 
-    console.warn(
-      `Groq rate limit reached. Waiting ${Math.ceil(waitMs / 1000)} seconds before retry.`,
-    );
-
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
 
@@ -172,12 +183,9 @@ async function askGroq(content: string): Promise<Lesson> {
 
   const parsed = JSON.parse(output);
 
-  // إضافة مخطط افتراضي إذا نسي النموذج إنشاء مخطط لأحد المحاور.
   if (Array.isArray(parsed.points)) {
     for (const point of parsed.points) {
-      if (!point || typeof point !== "object") {
-        continue;
-      }
+      if (!point || typeof point !== "object") continue;
 
       if (
         !point.diagram ||
@@ -191,60 +199,14 @@ async function askGroq(content: string): Promise<Lesson> {
           rows: [],
         };
       }
-    }
-  }
 
-  // معالجة المحور الذي يعيد فقرة واحدة تحتوي على أكثر من جملة.
-  // نقسم الفقرة إلى فقرتين دون اختراع معلومات جديدة.
-  if (Array.isArray(parsed.points)) {
-    for (const point of parsed.points) {
-      if (
-        !point ||
-        typeof point !== "object" ||
-        !Array.isArray(point.cues) ||
-        point.cues.length !== 1
-      ) {
-        continue;
-      }
-
-      const cue = point.cues[0];
-
-      if (
-        !cue ||
-        typeof cue.text !== "string" ||
-        typeof cue.narration !== "string" ||
-        cue.text !== cue.narration
-      ) {
-        continue;
-      }
-
-      const sentences = cue.text
-        .match(/[^.!؟]+[.!؟]?/gu)
-        ?.map((sentence: string) => sentence.trim())
-        .filter((sentence: string) => sentence.length >= 8);
-
-      if (sentences && sentences.length >= 2) {
-        const middle = Math.ceil(sentences.length / 2);
-        const firstText = sentences.slice(0, middle).join(" ");
-        const secondText = sentences.slice(middle).join(" ");
-
-        if (
-          firstText.length <= 900 &&
-          secondText.length >= 8 &&
-          secondText.length <= 900
-        ) {
-          point.cues = [
-            {
-              text: firstText,
-              narration: firstText,
-              tone: cue.tone,
-            },
-            {
-              text: secondText,
-              narration: secondText,
-              tone: cue.tone,
-            },
-          ];
+      if (Array.isArray(point.cues)) {
+        for (const cue of point.cues) {
+          if (cue && typeof cue === "object") {
+            if (typeof cue.heading !== "string") {
+              cue.heading = "";
+            }
+          }
         }
       }
     }
