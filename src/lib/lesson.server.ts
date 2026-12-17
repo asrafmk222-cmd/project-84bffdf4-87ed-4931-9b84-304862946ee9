@@ -77,36 +77,85 @@ async function askGroq(content: string): Promise<Lesson> {
     throw new Error("GROQ_API_KEY is missing.");
   }
 
-  const response = await fetch(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      signal: AbortSignal.timeout(90000),
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "qwen/qwen3.8-27b",
-        messages: [
-          { role: "system", content: lessonPrompt },
-          { role: "user", content },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0.25,
-        max_completion_tokens: 900,
-      }),
-    },
-  );
+  let response: Response | null = null;
 
-  if (!response.ok) {
+  // إعادة المحاولة عند بلوغ حد الاستخدام المؤقت في Groq.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(90000),
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "qwen/qwen3.8-27b",
+          messages: [
+            { role: "system", content: lessonPrompt },
+            { role: "user", content },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.25,
+          max_completion_tokens: 900,
+        }),
+      },
+    );
+
+    if (response.ok) {
+      break;
+    }
+
     const details = await response.text();
+
     console.error(
       "Groq request failed:",
       response.status,
       details.slice(0, 1000),
     );
-    throw new Error(`Groq request failed: ${response.status}`);
+
+    if (response.status !== 429) {
+      throw new Error(`Groq request failed: ${response.status}`);
+    }
+
+    if (attempt === 2) {
+      throw new Error(
+        "وصل التطبيق إلى حد الاستخدام المؤقت. انتظر قليلًا ثم أعد المحاولة.",
+      );
+    }
+
+    const retryMatch = details.match(/try again in ([0-9.]+)s/i);
+    const retryAfterHeader = Number(response.headers.get("retry-after"));
+    const providerWait = retryMatch ? Number(retryMatch[1]) : 0;
+
+    const waitSeconds =
+      Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+        ? retryAfterHeader
+        : providerWait > 0
+          ? providerWait
+          : 5;
+
+    if (waitSeconds > 60) {
+      throw new Error(
+        "الخدمة مشغولة حاليًا. انتظر دقيقة ثم أعد المحاولة.",
+      );
+    }
+
+    const waitMs = Math.max(
+      2000,
+      Math.ceil(waitSeconds * 1000) + 1000,
+    );
+
+    console.warn(
+      `Groq rate limit reached. Waiting ${Math.ceil(waitMs / 1000)} seconds before retry.`,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+
+  if (!response?.ok) {
+    throw new Error("تعذّر إكمال تحليل الدرس.");
   }
 
   const result = (await response.json()) as {
@@ -123,11 +172,35 @@ async function askGroq(content: string): Promise<Lesson> {
 
   const parsed = JSON.parse(output);
 
+  // إضافة مخطط افتراضي إذا نسي النموذج إنشاء مخطط لأحد المحاور.
+  if (Array.isArray(parsed.points)) {
+    for (const point of parsed.points) {
+      if (!point || typeof point !== "object") {
+        continue;
+      }
+
+      if (
+        !point.diagram ||
+        typeof point.diagram !== "object" ||
+        Array.isArray(point.diagram)
+      ) {
+        point.diagram = {
+          kind: "none",
+          labels: [],
+          headers: [],
+          rows: [],
+        };
+      }
+    }
+  }
+
   // معالجة المحور الذي يعيد فقرة واحدة تحتوي على أكثر من جملة.
   // نقسم الفقرة إلى فقرتين دون اختراع معلومات جديدة.
   if (Array.isArray(parsed.points)) {
     for (const point of parsed.points) {
       if (
+        !point ||
+        typeof point !== "object" ||
         !Array.isArray(point.cues) ||
         point.cues.length !== 1
       ) {
@@ -137,6 +210,7 @@ async function askGroq(content: string): Promise<Lesson> {
       const cue = point.cues[0];
 
       if (
+        !cue ||
         typeof cue.text !== "string" ||
         typeof cue.narration !== "string" ||
         cue.text !== cue.narration
