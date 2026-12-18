@@ -1,14 +1,17 @@
 
-const MAX_CHUNK_LENGTH = 4500;
+const MAX_CHUNK_LENGTH = 3500;
+
+const MIN_CHUNK_LENGTH = 1200;
 
 /**
- * يقسم الدرس الطويل إلى أجزاء متتابعة،
- * مع محاولة الحفاظ على الفقرات والجمل كاملة.
+ * تقسيم الدرس إلى أجزاء متتابعة مع الحفاظ
+ * على الفقرات والجمل قدر الإمكان.
  */
 export function splitLessonText(text: string): string[] {
   const normalized = text
     .replace(/\r\n/g, "\n")
     .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 
   if (!normalized) return [];
@@ -23,75 +26,79 @@ export function splitLessonText(text: string): string[] {
     .filter(Boolean);
 
   const chunks: string[] = [];
-  let currentChunk = "";
+  let current = "";
 
-  function addPart(part: string) {
-    const cleaned = part.trim();
+  function pushCurrent() {
+    if (current.trim()) {
+      chunks.push(current.trim());
+      current = "";
+    }
+  }
+
+  function addSentence(sentence: string) {
+    const cleaned = sentence.trim();
     if (!cleaned) return;
 
-    const combined = currentChunk
-      ? `${currentChunk}\n\n${cleaned}`
+    const candidate = current
+      ? `${current} ${cleaned}`
       : cleaned;
 
-    if (combined.length <= MAX_CHUNK_LENGTH) {
-      currentChunk = combined;
+    if (candidate.length <= MAX_CHUNK_LENGTH) {
+      current = candidate;
       return;
     }
 
-    if (currentChunk) {
-      chunks.push(currentChunk);
-      currentChunk = "";
+    if (current.length >= MIN_CHUNK_LENGTH) {
+      pushCurrent();
     }
 
     if (cleaned.length <= MAX_CHUNK_LENGTH) {
-      currentChunk = cleaned;
+      current = cleaned;
       return;
     }
 
-    const sentences = cleaned.split(/(?<=[.!؟؛])\s+/);
-    let sentenceGroup = "";
+    for (
+      let index = 0;
+      index < cleaned.length;
+      index += MAX_CHUNK_LENGTH
+    ) {
+      const piece = cleaned.slice(
+        index,
+        index + MAX_CHUNK_LENGTH,
+      );
 
-    for (const sentence of sentences) {
-      const candidate = sentenceGroup
-        ? `${sentenceGroup} ${sentence}`
-        : sentence;
-
-      if (candidate.length <= MAX_CHUNK_LENGTH) {
-        sentenceGroup = candidate;
-        continue;
-      }
-
-      if (sentenceGroup) {
-        chunks.push(sentenceGroup);
-        sentenceGroup = "";
-      }
-
-      if (sentence.length <= MAX_CHUNK_LENGTH) {
-        sentenceGroup = sentence;
-        continue;
-      }
-
-      for (
-        let index = 0;
-        index < sentence.length;
-        index += MAX_CHUNK_LENGTH
-      ) {
-        chunks.push(
-          sentence.slice(index, index + MAX_CHUNK_LENGTH),
-        );
+      if (piece.length === MAX_CHUNK_LENGTH) {
+        chunks.push(piece);
+      } else {
+        current = piece;
       }
     }
-
-    currentChunk = sentenceGroup;
   }
 
   for (const paragraph of paragraphs) {
-    addPart(paragraph);
+    const paragraphCandidate = current
+      ? `${current}\n\n${paragraph}`
+      : paragraph;
+
+    if (paragraphCandidate.length <= MAX_CHUNK_LENGTH) {
+      current = paragraphCandidate;
+      continue;
+    }
+
+    const sentences = paragraph.match(
+      /[^.!؟؛\n]+(?:[.!؟؛]+|$)/g,
+    ) ?? [paragraph];
+
+    for (const sentence of sentences) {
+      addSentence(sentence);
+    }
+
+    if (current.length >= MIN_CHUNK_LENGTH) {
+      pushCurrent();
+    }
   }
 
-  if (currentChunk) {
-    chunks.push(currentChunk);
-  }
+  pushCurrent();
 
-  return chunks.filter(Boolean);
+  return chunks.filter((chunk) => chunk.trim().length > 0);
 }
