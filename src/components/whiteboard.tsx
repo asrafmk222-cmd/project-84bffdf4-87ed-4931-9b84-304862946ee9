@@ -1,503 +1,361 @@
 
-import { useEffect, useState } from "react";
-import type {
-  Lesson,
-  LessonDiagram,
-  LessonPoint,
-  LessonCue,
+import { useServerFn } from "@tanstack/react-start";
+import { useMutation } from "@tanstack/react-query";
+import {
+  LoaderCircle,
+  Pause,
+  Play,
+  Volume2,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { analyzeLessonText } from "@/lib/lesson.functions";
+import {
+  getLessonProgress,
+  getNextPosition,
+  type Lesson,
 } from "@/lib/lesson";
+import { Whiteboard } from "./whiteboard";
 
-interface WhiteboardProps {
-  lesson: Lesson;
-  pointIndex: number;
-  cueIndex: number;
-  cueProgress: number;
-}
+type Playback = "idle" | "loading" | "playing" | "paused" | "ended";
+type StartAt = (pointIndex: number, cueIndex: number) => Promise<void>;
 
-function isEquation(cue: LessonCue) {
-  return (
-    cue.tone === "formula" ||
-    /[=+\-×÷√∑∫<>→↔]/.test(cue.text)
-  );
-}
+export function LessonWorkspace() {
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const requestVersionRef = useRef(0);
+  const startAtRef = useRef<StartAt>(async () => {});
 
-function getCueLabel(tone: LessonCue["tone"]) {
-  switch (tone) {
-    case "example":
-      return "مثال تطبيقي";
-    case "formula":
-      return "قانون أو معادلة";
-    case "detail":
-      return "توضيح";
-    default:
-      return "الفكرة الرئيسية";
-  }
-}
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [lessonText, setLessonText] = useState("");
+  const [pointIndex, setPointIndex] = useState(0);
+  const [cueIndex, setCueIndex] = useState(0);
+  const [cueProgress, setCueProgress] = useState(0);
+  const [playback, setPlayback] = useState<Playback>("idle");
+  const [playerError, setPlayerError] = useState("");
 
-function getVisibleText(text: string, progress: number) {
-  const characters = Array.from(text);
-  const count = Math.floor(characters.length * progress);
-  return characters.slice(0, count).join("");
-}
+  const analyze = useServerFn(analyzeLessonText);
 
-function EquationCard({ text }: { text: string }) {
-  return (
-    <div className="my-6 py-4">
-      <div className="mb-3 flex items-center gap-2 text-sm font-bold text-sky-800">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-lg">
-          ∑
-        </span>
-        قانون أو معادلة
-      </div>
+  const analysis = useMutation({
+    mutationFn: async (text: string) => {
+      const result = await analyze({ data: { text } });
+      if ("error" in result) throw new Error(result.error);
+      return result;
+    },
+    onSuccess: (result) => {
+      requestVersionRef.current += 1;
+      window.speechSynthesis.cancel();
 
-      <div
-        dir="auto"
-        className="overflow-x-auto border-y border-sky-200 bg-sky-50/70 px-4 py-5 text-center font-mono text-xl font-bold leading-relaxed text-slate-800 sm:text-2xl"
-      >
-        {text}
-      </div>
-    </div>
-  );
-}
+      setLesson(result);
+      setPointIndex(0);
+      setCueIndex(0);
+      setCueProgress(0);
+      setPlayback("idle");
+      setPlayerError("");
+    },
+  });
 
-function CueContent({
-  cue,
-  active,
-  progress,
-}: {
-  cue: LessonCue;
-  active: boolean;
-  progress: number;
-}) {
-  const visibleText = active
-    ? getVisibleText(cue.text, progress)
-    : cue.text;
+  const startAt = useCallback<StartAt>(
+    async (targetPoint, targetCue) => {
+      if (!lesson) return;
 
-  if (isEquation(cue)) {
-    return <EquationCard text={visibleText} />;
-  }
+      const cue = lesson.points[targetPoint]?.cues[targetCue];
+      if (!cue) return;
 
-  return (
-    <div className="my-5">
-      <div className="mb-2 text-xs font-bold text-teal-700">
-        {getCueLabel(cue.tone)}
-        {active && progress < 1 ? (
-          <span className="mr-2 inline-block animate-pulse">●</span>
-        ) : null}
-      </div>
+      const version = ++requestVersionRef.current;
 
-      <p
-        dir="auto"
-        className="whitespace-pre-wrap text-base font-medium leading-[2.2] text-slate-800 sm:text-lg"
-      >
-        {visibleText}
-        {active && progress < 1 ? (
-          <span className="mr-0.5 inline-block h-5 w-0.5 animate-pulse bg-teal-600 align-middle" />
-        ) : null}
-      </p>
-    </div>
-  );
-}
+      window.speechSynthesis.cancel();
+      utteranceRef.current = null;
 
-function Diagram({
-  diagram,
-  title,
-}: {
-  diagram: LessonDiagram;
-  title: string;
-}) {
-  const labels = diagram.labels;
+      setPointIndex(targetPoint);
+      setCueIndex(targetCue);
+      setCueProgress(0);
+      setPlayback("loading");
+      setPlayerError("");
 
-  if (diagram.kind === "none" || labels.length === 0) {
-    return null;
-  }
+      if (!("speechSynthesis" in window)) {
+        setPlayback("paused");
+        setPlayerError("متصفحك لا يدعم القراءة الصوتية.");
+        return;
+      }
 
-  return (
-    <section className="my-9 py-2">
-      <h3 className="mb-6 flex items-center gap-2 text-base font-bold text-teal-800 sm:text-lg">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-teal-50">
-          ◈
-        </span>
-        توضيح بصري
-      </h3>
+      const utterance = new SpeechSynthesisUtterance(cue.narration);
 
-      {diagram.kind === "mindmap" ? (
-        <div className="mx-auto max-w-3xl py-3">
-          <div className="mx-auto max-w-sm rounded-2xl border-2 border-teal-500 bg-teal-50 px-5 py-4 text-center font-extrabold leading-8 text-teal-900 shadow-sm">
-            {title}
-          </div>
+      utterance.lang = "ar";
+      utterance.rate = 0.92;
+      utterance.pitch = 1;
 
-          <div className="mx-auto h-7 w-0.5 bg-teal-400" />
-
-          <div className="relative">
-            <div className="absolute right-[12.5%] left-[12.5%] top-0 h-0.5 bg-teal-300" />
-
-            <div className="grid grid-cols-2 gap-x-3 gap-y-5 pt-0 sm:grid-cols-3 sm:gap-x-5">
-              {labels.map((label, index) => (
-                <div
-                  key={`${label}-${index}`}
-                  className="relative flex flex-col items-center"
-                >
-                  <div className="h-5 w-0.5 bg-teal-300" />
-
-                  <div className="w-full rounded-xl border border-sky-200 bg-sky-50 px-3 py-4 text-center text-sm font-semibold leading-7 text-slate-800 sm:text-base">
-                    {label}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {diagram.kind === "flow" ? (
-        <div className="flex flex-col items-center gap-2">
-          {labels.map((label, index) => (
-            <div
-              key={`${label}-${index}`}
-              className="w-full max-w-md text-center"
-            >
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 font-bold leading-7 text-slate-800">
-                {label}
-              </div>
-
-              {index < labels.length - 1 ? (
-                <div className="py-1 text-2xl font-bold text-teal-600">
-                  ↓
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {diagram.kind === "compare" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {labels.map((label, index) => (
-            <div
-              key={`${label}-${index}`}
-              className={`rounded-xl border p-4 ${
-                index % 2 === 0
-                  ? "border-teal-200 bg-teal-50"
-                  : "border-amber-200 bg-amber-50"
-              }`}
-            >
-              <span className="mb-2 block text-xs font-bold text-slate-500">
-                {index === 0 ? "الجانب الأول" : `الجانب ${index + 1}`}
-              </span>
-
-              <p className="text-center font-bold leading-8 text-slate-800">
-                {label}
-              </p>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {diagram.kind === "cycle" ? (
-        <div className="flex flex-col items-center gap-2">
-          {labels.map((label, index) => (
-            <div
-              key={`${label}-${index}`}
-              className="w-full max-w-md text-center"
-            >
-              <div className="rounded-full border-2 border-teal-300 bg-teal-50 px-4 py-3 font-bold leading-7 text-teal-900">
-                {label}
-              </div>
-
-              {index < labels.length - 1 ? (
-                <div className="py-1 text-2xl font-bold text-teal-600">
-                  ↓
-                </div>
-              ) : null}
-            </div>
-          ))}
-
-          <div className="mt-2 rounded-full border border-amber-300 bg-amber-50 px-5 py-2 text-sm font-bold text-amber-800">
-            تتكرر الدورة
-          </div>
-        </div>
-      ) : null}
-
-      {diagram.kind === "table" ? (
-        diagram.headers?.length && diagram.rows?.length ? (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full min-w-[280px] border-collapse text-right text-sm">
-              <thead>
-                <tr className="bg-teal-100">
-                  {diagram.headers.map((header, index) => (
-                    <th
-                      key={`${header}-${index}`}
-                      className="border border-teal-200 p-3 font-bold text-teal-900"
-                    >
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {diagram.rows.map((row, rowIndex) => (
-                  <tr
-                    key={rowIndex}
-                    className={
-                      rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50"
-                    }
-                  >
-                    {row.map((cell, cellIndex) => (
-                      <td
-                        key={`${rowIndex}-${cellIndex}`}
-                        className="border border-slate-200 p-3 leading-7 text-slate-800"
-                      >
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {labels.map((label, index) => (
-              <div
-                key={`${label}-${index}`}
-                className="rounded-lg border border-teal-200 bg-teal-50 p-3 font-medium leading-7"
-              >
-                {label}
-              </div>
-            ))}
-          </div>
-        )
-      ) : null}
-    </section>
-  );
-}
-
-function LessonSection({
-  point,
-  pointIndex,
-  activePointIndex,
-  activeCueIndex,
-  cueProgress,
-}: {
-  point: LessonPoint;
-  pointIndex: number;
-  activePointIndex: number;
-  activeCueIndex: number;
-  cueProgress: number;
-}) {
-  const isActivePoint = pointIndex === activePointIndex;
-  const isPastPoint = pointIndex < activePointIndex;
-
-  const visibleCueCount = isPastPoint
-    ? point.cues.length
-    : Math.min(activeCueIndex + 1, point.cues.length);
-
-  const shouldShowDiagram =
-    isPastPoint ||
-    (isActivePoint &&
-      activeCueIndex >= point.cues.length - 1 &&
-      cueProgress >= 1);
-
-  return (
-    <section
-      id={`lesson-point-${pointIndex}`}
-      className="scroll-mt-6 py-2"
-    >
-      <h2 className="mb-4 text-xl font-extrabold leading-relaxed text-slate-900 sm:text-2xl">
-        {point.title}
-      </h2>
-
-      <div>
-        {point.cues.slice(0, visibleCueCount).map((cue, cueIndex) => {
-          const isCurrent =
-            isActivePoint && cueIndex === activeCueIndex;
-
-          const isPast =
-            isPastPoint ||
-            (isActivePoint && cueIndex < activeCueIndex);
-
-          const progress = isPast
-            ? 1
-            : isCurrent
-              ? cueProgress
-              : 0;
-
-          return (
-            <CueContent
-              key={`${pointIndex}-${cueIndex}`}
-              cue={cue}
-              active={isCurrent}
-              progress={progress}
-            />
-          );
-        })}
-      </div>
-
-      {shouldShowDiagram ? (
-        <Diagram
-          diagram={point.diagram}
-          title={point.title}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-export function Whiteboard({
-  lesson,
-  pointIndex,
-  cueIndex,
-  cueProgress,
-}: WhiteboardProps) {
-  const [writingProgress, setWritingProgress] = useState(0);
-
-  useEffect(() => {
-    const element = document.getElementById(
-      `lesson-point-${pointIndex}`,
-    );
-
-    if (element) {
-      element.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    }
-  }, [pointIndex]);
-
-  useEffect(() => {
-    setWritingProgress(0);
-
-    const point = lesson.points[pointIndex];
-    const cue = point?.cues[cueIndex];
-
-    if (!cue) return;
-
-    const characters = Array.from(cue.text).length;
-
-    const duration = Math.min(
-      20000,
-      Math.max(5000, characters * 85),
-    );
-
-    let frameId = 0;
-    let startTime = 0;
-    let cancelled = false;
-
-    const animate = (timestamp: number) => {
-      if (cancelled) return;
-
-      if (!startTime) startTime = timestamp;
-
-      const progress = Math.min(
-        1,
-        (timestamp - startTime) / duration,
+      const voices = window.speechSynthesis.getVoices();
+      const arabicVoice = voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith("ar")
       );
 
-      setWritingProgress(progress);
-
-      if (progress < 1) {
-        frameId = requestAnimationFrame(animate);
+      if (arabicVoice) {
+        utterance.voice = arabicVoice;
       }
-    };
 
-    frameId = requestAnimationFrame(animate);
+      utteranceRef.current = utterance;
 
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frameId);
-    };
-  }, [lesson, pointIndex, cueIndex]);
+      utterance.onstart = () => {
+        if (version === requestVersionRef.current) {
+          setPlayback("playing");
+        }
+      };
 
-  if (!lesson.points.length) return null;
+      utterance.onboundary = (event) => {
+        if (
+          version === requestVersionRef.current &&
+          cue.narration.length > 0
+        ) {
+          setCueProgress(
+            Math.min(0.98, event.charIndex / cue.narration.length)
+          );
+        }
+      };
 
-  const currentPoint = lesson.points[pointIndex];
-  const currentCue = currentPoint?.cues[cueIndex];
+      utterance.onend = () => {
+        if (version !== requestVersionRef.current) return;
 
-  const progress = currentCue
-    ? Math.max(
-        writingProgress,
-        Math.max(0, Math.min(1, cueProgress)),
-      )
-    : 1;
+        setCueProgress(1);
 
-  const visiblePoints = lesson.points.slice(
-    0,
-    Math.min(pointIndex + 1, lesson.points.length),
+        const next = getNextPosition(lesson, {
+          pointIndex: targetPoint,
+          cueIndex: targetCue,
+        });
+
+        if (next) {
+          void startAtRef.current(next.pointIndex, next.cueIndex);
+        } else {
+          setPlayback("ended");
+        }
+      };
+
+      utterance.onerror = (event) => {
+        if (
+          version !== requestVersionRef.current ||
+          event.error === "canceled"
+        ) {
+          return;
+        }
+
+        setPlayback("paused");
+        setPlayerError(
+          "تعذّر تشغيل الصوت. تأكد من توفر صوت عربي على جهازك."
+        );
+      };
+
+      window.speechSynthesis.speak(utterance);
+    },
+    [lesson]
   );
 
+  useEffect(() => {
+    startAtRef.current = startAt;
+  }, [startAt]);
+
+  useEffect(() => {
+    return () => {
+      requestVersionRef.current += 1;
+      window.speechSynthesis?.cancel();
+    };
+  }, [lesson]);
+
+  const togglePlayback = () => {
+    if (!lesson) return;
+
+    if (playback === "playing") {
+      window.speechSynthesis.pause();
+      setPlayback("paused");
+      return;
+    }
+
+    if (playback === "loading") {
+      requestVersionRef.current += 1;
+      window.speechSynthesis.cancel();
+      setPlayback("paused");
+      return;
+    }
+
+    if (playback === "paused" && utteranceRef.current) {
+      window.speechSynthesis.resume();
+      setPlayback("playing");
+      setPlayerError("");
+      return;
+    }
+
+    if (playback === "ended") {
+      void startAt(0, 0);
+      return;
+    }
+
+    void startAt(pointIndex, cueIndex);
+  };
+
+  const submitLesson = () => {
+    const text = lessonText.trim();
+
+    if (text.length < 40) {
+      setPlayerError("ألصق نص الدرس أولًا، ويجب ألا يقل عن 40 حرفًا.");
+      return;
+    }
+
+    if (text.length > 30000) {
+      setPlayerError("النص طويل جدًا. قسّم الدرس إلى أجزاء أصغر.");
+      return;
+    }
+
+    setPlayerError("");
+    analysis.mutate(text);
+  };
+
+  const playLabel =
+    playback === "playing" || playback === "loading"
+      ? "إيقاف"
+      : playback === "paused"
+        ? "استكمال"
+        : playback === "ended"
+          ? "تشغيل من البداية"
+          : "تشغيل";
+
+  const lessonProgress = lesson
+    ? getLessonProgress(lesson, { pointIndex, cueIndex })
+    : 0;
+
   return (
-    <main
-      dir="rtl"
-      className="mx-auto min-h-[70vh] w-full max-w-5xl bg-white px-5 py-6 sm:px-8 sm:py-9"
-    >
-      <style>{`
-        @keyframes wb-cursor-blink {
-          0%, 49% { opacity: 1; }
-          50%, 100% { opacity: 0; }
-        }
-
-        .wb-writing-cursor {
-          animation: wb-cursor-blink 900ms step-end infinite;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .wb-writing-cursor {
-            animation: none;
-          }
-        }
-      `}</style>
-
-      <header className="mb-8 border-b border-teal-100 pb-5">
-        <div className="mb-3 flex items-center gap-2 text-sm font-bold text-teal-700">
-          <span className="size-2 rounded-full bg-teal-500" />
-          السبورة التعليمية
+    <div className="flex min-h-svh flex-col bg-background">
+      <header className="mx-auto flex w-full max-w-[1500px] items-center justify-between gap-4 px-4 py-4 sm:px-7 sm:py-5">
+        <div className="flex items-baseline gap-3">
+          <span className="font-sans text-2xl font-bold tracking-tight text-foreground">
+            سبورة
+          </span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">
+            درسك، مشروحًا بصوت وصورة
+          </span>
         </div>
 
-        <h1 className="text-2xl font-extrabold leading-relaxed text-slate-900 sm:text-3xl">
-          {lesson.title}
-        </h1>
-
-        <p className="mt-2 text-sm leading-7 text-slate-500">
-          {currentCue && progress < 1
-            ? "يتم كتابة الشرح على السبورة..."
-            : "مساحة الشرح والتوضيح"}
-        </p>
+        {lesson && !analysis.isPending ? (
+          <button
+            type="button"
+            onClick={() => {
+              window.speechSynthesis.cancel();
+              setLesson(null);
+              setPlayerError("");
+              setPlayback("idle");
+            }}
+            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          >
+            درس آخر
+          </button>
+        ) : null}
       </header>
 
-      <div className="min-h-[350px]">
-        {visiblePoints.map((point, index) => (
-          <LessonSection
-            key={`${index}-${point.title}`}
-            point={point}
-            pointIndex={index}
-            activePointIndex={pointIndex}
-            activeCueIndex={cueIndex}
-            cueProgress={progress}
-          />
-        ))}
+      <main className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col px-3 pb-4 sm:px-6 sm:pb-6">
+        <div
+          className={`relative w-full rounded-2xl border border-board-border bg-board shadow-board ${
+            lesson && !analysis.isPending
+              ? "overflow-visible"
+              : "flex min-h-[58svh] flex-1 items-center justify-center overflow-hidden sm:min-h-[64svh]"
+          }`}
+        >
+          <div className="absolute inset-x-0 top-0 z-10 h-1 bg-board-track">
+            <div
+              className="h-full bg-primary transition-[width] duration-500"
+              style={{ width: `${lessonProgress * 100}%` }}
+            />
+          </div>
 
-        {currentCue && progress < 1 ? (
-          <span
-            aria-hidden="true"
-            className="wb-writing-cursor mr-1 inline-block h-5 w-0.5 bg-teal-600 align-middle"
-          />
+          {lesson && !analysis.isPending ? (
+            <div className="w-full p-3 sm:p-6">
+              <Whiteboard
+                lesson={lesson}
+                pointIndex={pointIndex}
+                cueIndex={cueIndex}
+                cueProgress={cueProgress}
+              />
+            </div>
+          ) : analysis.isPending ? (
+            <div className="flex max-w-md flex-col items-center px-6 py-16 text-center">
+              <div className="mb-6 flex size-16 items-center justify-center rounded-full bg-secondary">
+                <LoaderCircle className="size-7 animate-spin text-primary" />
+              </div>
+              <h1 className="text-xl font-semibold text-foreground">
+                نحوّل الدرس إلى شرح سبوري
+              </h1>
+              <p className="mt-3 text-sm leading-7 text-muted-foreground">
+                نرتّب أفكار الدرس ونجهّز الشرح. قد يستغرق ذلك لحظات.
+              </p>
+            </div>
+          ) : (
+            <div className="flex w-full max-w-2xl flex-col items-center px-5 py-12 text-center">
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                ما الدرس الذي تريد فهمه؟
+              </h1>
+              <p className="mt-3 text-sm leading-7 text-muted-foreground">
+                الصق نص الدرس هنا، وسأحوّله إلى شرح منظم على السبورة.
+              </p>
+
+              <textarea
+                value={lessonText}
+                onChange={(event) => setLessonText(event.target.value)}
+                placeholder="الصق نص الدرس هنا..."
+                rows={9}
+                maxLength={30000}
+                className="mt-6 min-h-52 w-full resize-y rounded-xl border border-input bg-card p-4 text-right text-sm leading-7 text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                dir="auto"
+                disabled={analysis.isPending}
+              />
+
+              <div className="mt-2 flex w-full items-center justify-between text-xs text-muted-foreground">
+                <span>الحد الأقصى 30,000 حرف</span>
+                <span>{lessonText.length} / 30,000</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={submitLesson}
+                disabled={analysis.isPending || lessonText.trim().length < 40}
+                className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-button transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                تحويل إلى شرح سبوري
+              </button>
+            </div>
+          )}
+
+          {playback === "loading" && lesson ? (
+            <div className="absolute bottom-4 right-4 flex items-center gap-2 rounded-full border border-board-border bg-card px-4 py-2 text-xs text-muted-foreground shadow-xs">
+              <Volume2 className="size-4 animate-pulse text-primary" />
+              نجهّز صوت المعلم…
+            </div>
+          ) : null}
+        </div>
+
+        {lesson && !analysis.isPending ? (
+          <div className="flex justify-center pt-5">
+            <button
+              type="button"
+              onClick={togglePlayback}
+              className="inline-flex min-h-12 min-w-36 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-button transition-colors hover:bg-primary-strong"
+            >
+              {playback === "playing" || playback === "loading" ? (
+                <Pause className="size-4 fill-current" />
+              ) : (
+                <Play className="size-4 fill-current" />
+              )}
+              {playLabel}
+            </button>
+          </div>
         ) : null}
-      </div>
 
-      {pointIndex >= lesson.points.length - 1 &&
-      cueIndex >= (currentPoint?.cues.length ?? 1) - 1 &&
-      progress >= 1 ? (
-        <footer className="mt-8 border-t border-teal-100 pt-5 text-center">
-          <p className="font-bold leading-7 text-teal-800">
-            انتهى شرح الدرس
+        {(playerError || analysis.isError) && !analysis.isPending ? (
+          <p
+            className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-destructive"
+            role="alert"
+          >
+            {playerError ||
+              analysis.error?.message ||
+              "تعذّر تحليل الدرس. حاول مجددًا."}
           </p>
-          <p className="mt-1 text-sm leading-6 text-slate-500">
-            يمكنك مراجعة الشرح السابق.
-          </p>
-        </footer>
-      ) : null}
-    </main>
+        ) : null}
+      </main>
+    </div>
   );
 }
