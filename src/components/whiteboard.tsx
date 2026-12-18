@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import type {
   Lesson,
@@ -83,24 +84,32 @@ function CueCard({
   cue,
   active,
   progress,
+  revealDelayMs,
 }: {
   cue: LessonCue;
   active: boolean;
   progress: number;
+  revealDelayMs: number;
 }) {
   const style = getCueStyle(cue.tone);
 
+  // Array.from يحافظ على الحروف العربية المركبة أثناء الكتابة التدريجية.
+  const characters = Array.from(cue.text);
+
   const visibleText =
     active && progress < 1
-      ? cue.text.slice(
-          0,
-          Math.max(1, Math.ceil(cue.text.length * progress)),
-        )
+      ? characters
+          .slice(
+            0,
+            Math.max(1, Math.ceil(characters.length * progress)),
+          )
+          .join("")
       : cue.text;
 
   return (
     <article
-      className={`rounded-2xl border p-4 shadow-sm transition-all duration-500 sm:p-5 ${
+      style={{ animationDelay: `${revealDelayMs}ms` }}
+      className={`wb-card-enter rounded-2xl border p-4 shadow-sm transition-all duration-500 sm:p-5 ${
         style.card
       } ${
         active
@@ -150,7 +159,7 @@ function Diagram({
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6">
+    <section className="wb-diagram-enter mt-6 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="mb-5 flex items-center gap-2">
         <span className="flex size-9 items-center justify-center rounded-xl bg-teal-100 text-lg text-teal-800">
           ◈
@@ -172,7 +181,8 @@ function Diagram({
             {labels.map((label, index) => (
               <div
                 key={`${label}-${index}`}
-                className="relative rounded-xl border border-sky-200 bg-sky-50 p-4 text-center font-semibold leading-7 text-slate-800"
+                style={{ animationDelay: `${index * 140}ms` }}
+                className="wb-diagram-item relative rounded-xl border border-sky-200 bg-sky-50 p-4 text-center font-semibold leading-7 text-slate-800"
               >
                 <span className="mb-2 block text-xs font-bold text-sky-700">
                   فرع {index + 1}
@@ -189,7 +199,8 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              className="w-full max-w-md"
+              style={{ animationDelay: `${index * 180}ms` }}
+              className="wb-diagram-item w-full max-w-md"
             >
               <div className="rounded-xl border-2 border-sky-200 bg-sky-50 p-4 text-center font-bold leading-7 text-slate-800">
                 <span className="mb-1 block text-xs text-sky-700">
@@ -213,7 +224,8 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              className={`rounded-xl border-2 p-4 ${
+              style={{ animationDelay: `${index * 160}ms` }}
+              className={`wb-diagram-item rounded-xl border-2 p-4 ${
                 index % 2 === 0
                   ? "border-teal-200 bg-teal-50"
                   : "border-amber-200 bg-amber-50"
@@ -235,7 +247,8 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              className="w-full max-w-md"
+              style={{ animationDelay: `${index * 180}ms` }}
+              className="wb-diagram-item w-full max-w-md"
             >
               <div className="rounded-full border-2 border-teal-300 bg-teal-50 px-4 py-3 text-center font-bold leading-7 text-teal-900">
                 {label}
@@ -293,7 +306,8 @@ function Diagram({
             {labels.map((label, index) => (
               <div
                 key={`${label}-${index}`}
-                className="rounded-lg border border-teal-200 bg-teal-50 p-3 font-medium leading-7"
+                style={{ animationDelay: `${index * 140}ms` }}
+                className="wb-diagram-item rounded-lg border border-teal-200 bg-teal-50 p-3 font-medium leading-7"
               >
                 {label}
               </div>
@@ -373,6 +387,7 @@ function LessonSection({
               cue={cue}
               active={isCurrent}
               progress={progress}
+              revealDelayMs={Math.min(cueIndex * 220, 1100)}
             />
           );
         })}
@@ -417,9 +432,10 @@ export function Whiteboard({
 
     const words = cue.text.trim().split(/\s+/).filter(Boolean);
 
+    // وقت أطول قليلًا للنصوص الطويلة، مع حد أعلى حتى لا يصبح الانتظار مملًا.
     const duration = Math.min(
-      18000,
-      Math.max(3500, words.length * 450),
+      22000,
+      Math.max(4500, words.length * 500),
     );
 
     let frameId = 0;
@@ -463,7 +479,52 @@ export function Whiteboard({
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6 pb-8">
-      <header className="rounded-3xl border border-teal-200 bg-gradient-to-l from-teal-50 via-white to-sky-50 p-5 shadow-sm sm:p-7">
+      <style>{`
+        @keyframes wb-card-appear {
+          from {
+            opacity: 0;
+            transform: translateY(16px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes wb-diagram-appear {
+          from {
+            opacity: 0;
+            transform: translateY(12px) scale(0.99);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+
+        .wb-card-enter {
+          animation: wb-card-appear 650ms cubic-bezier(.2,.7,.2,1) both;
+        }
+
+        .wb-diagram-enter {
+          animation: wb-diagram-appear 750ms ease-out both;
+          animation-delay: 250ms;
+        }
+
+        .wb-diagram-item {
+          animation: wb-card-appear 550ms ease-out both;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .wb-card-enter,
+          .wb-diagram-enter,
+          .wb-diagram-item {
+            animation: none !important;
+          }
+        }
+      `}</style>
+
+      <header className="wb-card-enter rounded-3xl border border-teal-200 bg-gradient-to-l from-teal-50 via-white to-sky-50 p-5 shadow-sm sm:p-7">
         <span className="text-sm font-bold text-teal-700">
           شرح الدرس
         </span>
