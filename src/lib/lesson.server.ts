@@ -510,7 +510,7 @@ async function askGroq(content: string): Promise<Lesson> {
         method: "POST",
         signal: AbortSignal.timeout(90000),
         headers: {
-          Authorization: \`Bearer \${apiKey}\`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -537,7 +537,7 @@ async function askGroq(content: string): Promise<Lesson> {
     );
 
     if (response.status !== 429) {
-      throw new Error(\`Groq request failed: \${response.status}\`);
+      throw new Error(`Groq request failed: ${response.status}`);
     }
 
     if (attempt === 2) {
@@ -772,7 +772,7 @@ export async function reexplainLessonPoint(
         method: "POST",
         signal: AbortSignal.timeout(60000),
         headers: {
-          Authorization: \`Bearer \${apiKey}\`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -780,7 +780,7 @@ export async function reexplainLessonPoint(
           messages: [
             {
               role: "system",
-              content: \`
+              content: `
 أنت معلم خصوصي ممتاز.
 
 الطالب لم يفهم الشرح السابق، لذلك اشرح الفكرة نفسها من جديد بطريقة مختلفة فعلًا.
@@ -828,7 +828,7 @@ idea, detail, example, formula.
 استخدم المخطط المناسب إذا كان يساعد على الفهم.
 لا تضف حقولًا أخرى.
 أعد JSON فقط.
-\`,
+`,
             },
             {
               role: "user",
