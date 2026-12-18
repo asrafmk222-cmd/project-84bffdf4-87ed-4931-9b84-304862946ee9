@@ -1,3 +1,4 @@
+
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import {
   lessonSchema,
@@ -22,7 +23,8 @@ const GROQ_MODELS = [
   "openai/gpt-oss-20b",
 ] as const;
 
-const MAX_COMPLETION_TOKENS = 2800;
+// سقف أصغر لتقليل احتمالية تجاوز حد الإخراج في الدقيقة.
+const MAX_COMPLETION_TOKENS = 750;
 
 const lessonPrompt = `
 أنت معلم خصوصي ممتاز، تشرح لطالب مبتدئ بذكاء ووضوح وتدرج.
@@ -32,36 +34,34 @@ const lessonPrompt = `
 قواعد الشرح:
 - ابدأ من الأساس الذي يحتاجه الطالب لفهم الموضوع.
 - انتقل من السهل إلى الأصعب، واربط كل فكرة بما قبلها.
-- اشرح المعنى وكيف يحدث ولماذا، ولا تكتفِ بذكر النتائج.
-- فسّر المصطلحات قبل استعمالها إذا كانت صعبة.
-- استخدم أمثلة واضحة وتطبيقات عندما تفيد الفهم.
-- لا تحذف التعريفات أو الأسباب أو النتائج أو الشروط أو الاستثناءات المهمة الموجودة في النص.
-- لا تخترع معلومات أو أرقامًا أو أدلة.
+- اشرح المعنى وكيف يحدث ولماذا.
+- فسّر المصطلحات الصعبة قبل استعمالها.
+- استخدم أمثلة واضحة عندما تفيد الفهم.
+- لا تحذف التعريفات أو الأسباب أو النتائج أو الشروط أو الاستثناءات المهمة.
+- لا تخترع معلومات أو أرقامًا.
 - اجعل اللغة طبيعية كأن معلمًا يشرح على السبورة.
 - تجنب الفقرات الطويلة والتكرار والحشو.
-- إذا وجدت أنواعًا أو أقسامًا أو فروعًا مترابطة، اعرض خريطة ذهنية مختصرة ثم اشرح الفروع.
 - اختر المخطط المناسب: mindmap أو flow أو compare أو cycle أو table أو none.
-- إذا كانت المادة إنجليزية، قدم أمثلة إنجليزية متنوعة مع ترجمتها وشرحها.
+- إذا كانت المادة إنجليزية، قدم أمثلة إنجليزية مع ترجمتها وشرحها.
 - في الرياضيات والعلوم، اشرح الرموز والقوانين والوحدات وسبب استخدامها.
 
-هذا الجزء مقتطف من درس أطول، لذلك:
-- اشرح محتواه دون افتراض أن الأجزاء السابقة موجودة أمامك.
+هذا الجزء مقتطف من درس أطول:
+- اشرح محتواه دون افتراض وجود الأجزاء السابقة.
 - لا تكتب مقدمة عامة طويلة.
 - لا تكرر معلومات لا يضيفها هذا الجزء.
-- حافظ على المعلومات المهمة الواردة فيه.
-- اجعل من 3 إلى 4 مجموعات تعليمية، في كل مجموعة من 2 إلى 4 بطاقات.
-- اجعل كل بطاقة تعالج فكرة مترابطة واحدة.
+- حافظ على المعلومات المهمة.
+- أنشئ 3 مجموعات تعليمية.
+- اجعل في كل مجموعة بطاقتين واضحتين ومترابطتين.
 - لا تكتب عبارات مثل الجزء الأول أو الجزء الثاني.
-- لا تذكر أنك تحلل جزءًا من الدرس.
 
 بنية كل بطاقة:
-- text: شرح واضح ومفيد، من 8 إلى 900 حرف.
+- text: شرح واضح ومفيد من 8 إلى 500 حرف.
 - narration: انسخ text نفسه حرفيًا.
-- tone: أحد هذه الأنواع فقط: idea أو detail أو example أو formula.
+- tone: idea أو detail أو example أو formula.
 
 بنية كل مجموعة:
 - title: عنوان موضوعي.
-- cues: من بطاقتين إلى أربع بطاقات.
+- cues: بطاقتان.
 - diagram: مخطط واحد.
 
 بنية diagram:
@@ -70,7 +70,7 @@ const lessonPrompt = `
 - headers: حتى 4 عناصر.
 - rows: حتى 8 صفوف، وفي كل صف حتى 4 عناصر.
 
-أعد JSON صالحًا فقط، دون أي كلام خارجه، بهذه البنية:
+أعد JSON صالحًا فقط دون أي كلام خارجه:
 {
   "title": "عنوان الدرس",
   "points": [
@@ -156,9 +156,6 @@ function normalizeLesson(parsed: any): Lesson {
   return lessonSchema.parse(parsed);
 }
 
-/**
- * يحدد ما إذا كان الخطأ يسمح بالانتقال إلى النموذج الاحتياطي.
- */
 function shouldFallback(status: number): boolean {
   return (
     status === 408 ||
@@ -170,9 +167,37 @@ function shouldFallback(status: number): boolean {
   );
 }
 
+function getWaitTime(
+  details: string,
+  response: Response,
+): number {
+  const retryAfter = Number(response.headers.get("retry-after"));
+
+  if (Number.isFinite(retryAfter) && retryAfter > 0) {
+    return Math.ceil(retryAfter * 1000) + 1000;
+  }
+
+  const match = details.match(/try again in ([0-9.]+)s/i);
+
+  if (match) {
+    const seconds = Number(match[1]);
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.ceil(seconds * 1000) + 1000;
+    }
+  }
+
+  // انتظار احتياطي عند عدم تحديد مدة الانتظار.
+  return 30000;
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
- * يرسل الطلب إلى النماذج بالترتيب.
- * يبدأ بـ GPT-OSS 120B ثم ينتقل إلى GPT-OSS 20B عند الحاجة.
+ * يجرّب GPT-OSS 120B أولًا ثم GPT-OSS 20B.
+ * لا يبدّل عند أخطاء المفتاح أو الطلب غير الصالح.
  */
 async function askGroq(
   content: string,
@@ -217,7 +242,7 @@ async function askGroq(
             },
             temperature,
             reasoning_effort: "low",
-            reasoning_format: "hidden",
+            include_reasoning: false,
             max_completion_tokens: MAX_COMPLETION_TOKENS,
           }),
         },
@@ -232,25 +257,42 @@ async function askGroq(
           details.slice(0, 1000),
         );
 
+        if (response.status === 413) {
+          throw new Error(
+            "حجم الطلب أكبر من الحد المسموح. يجب تقسيم النص إلى أجزاء أصغر.",
+          );
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(
+            "تعذّر التحقق من مفتاح Groq API. تحقق من إعداد المفتاح.",
+          );
+        }
+
         if (!shouldFallback(response.status)) {
-          if (response.status === 413) {
-            throw new Error(
-              "حجم الطلب أكبر من الحد المسموح. يجب تقسيم النص إلى أجزاء أصغر.",
-            );
-          }
-
-          if (response.status === 401 || response.status === 403) {
-            throw new Error(
-              "تعذّر التحقق من مفتاح Groq API. تحقق من إعداد المفتاح.",
-            );
-          }
-
           throw new Error(
             `تعذّر تنفيذ الطلب. رمز الخطأ: ${response.status}`,
           );
         }
 
         failures.push(`${model}: HTTP ${response.status}`);
+
+        if (response.status === 429) {
+          const waitMs = getWaitTime(details, response);
+
+          if (waitMs > 90000) {
+            throw new Error(
+              "وصل التطبيق إلى حد الاستخدام. حاول مجددًا بعد قليل.",
+            );
+          }
+
+          console.log(
+            `Rate limit reached. Waiting ${waitMs}ms before fallback.`,
+          );
+
+          await wait(waitMs);
+        }
+
         continue;
       }
 
@@ -301,11 +343,7 @@ async function askGroq(
  * تحليل جزء من الدرس.
  */
 async function analyzeLessonChunk(content: string): Promise<Lesson> {
-  const output = await askGroq(
-    content,
-    lessonPrompt,
-    0.25,
-  );
+  const output = await askGroq(content, lessonPrompt, 0.25);
 
   try {
     return normalizeLesson(JSON.parse(output));
@@ -421,7 +459,7 @@ function pcmToWav(
 
 /**
  * توليد الصوت العربي.
- * أبقينا إعدادات الصوت كما كانت دون تغيير.
+ * إعدادات الصوت محفوظة كما كانت.
  */
 export async function synthesizeArabic(text: string) {
   try {
@@ -495,7 +533,7 @@ export async function reexplainLessonPoint(
 - اشرح لماذا وكيف، وحافظ على دقة معلومات النقطة.
 - لا تنتقل إلى موضوع جديد.
 - أعد JSON فقط بالبنية المطلوبة، دون حقول إضافية.
-- استخدم من 2 إلى 4 بطاقات.
+- استخدم بطاقتين واضحتين.
 - narration يجب أن يطابق text حرفيًا.
 - tone يجب أن يكون idea أو detail أو example أو formula.
 
@@ -532,7 +570,11 @@ export async function reexplainLessonPoint(
 
     const parsed = JSON.parse(output);
 
-    if (parsed && typeof parsed === "object" && Array.isArray(parsed.cues)) {
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray(parsed.cues)
+    ) {
       for (const cue of parsed.cues) {
         if (!cue || typeof cue !== "object") continue;
 
@@ -589,4 +631,4 @@ export async function reexplainLessonPoint(
         : "تعذّرت إعادة شرح النقطة.",
     );
   }
-      }
+}
