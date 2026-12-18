@@ -1,6 +1,10 @@
 
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
-import { lessonSchema, type Lesson } from "./lesson";
+import {
+  lessonSchema,
+  type Lesson,
+  type LessonPoint,
+} from "./lesson";
 
 export const creditErrorMessage =
   "تعذّر تجهيز الصوت. تحقق من إعداد خدمة الصوت.";
@@ -550,7 +554,6 @@ async function askGroq(content: string): Promise<Lesson> {
 
   const parsed = JSON.parse(output);
 
-  // معالجة احتياطية لتوافق استجابة النموذج مع مخطط البيانات.
   if (Array.isArray(parsed.points)) {
     for (const point of parsed.points) {
       if (!point || typeof point !== "object") continue;
@@ -709,5 +712,184 @@ export async function synthesizeArabic(text: string) {
   } catch (error) {
     console.error("Arabic narration failed:", error);
     throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
+  }
+}
+
+/**
+ * يعيد شرح نقطة واحدة بأسلوب مختلف، دون إعادة تحليل الدرس كاملًا.
+ */
+export async function reexplainLessonPoint(
+  pointJson: string,
+): Promise<LessonPoint> {
+  try {
+    const pointSchema = lessonSchema.shape.points.element;
+    const originalPoint = pointSchema.parse(JSON.parse(pointJson));
+
+    const apiKey = process.env.GROQ_API_KEY;
+
+    if (!apiKey) {
+      throw new Error("GROQ_API_KEY is missing.");
+    }
+
+    const response = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(60000),
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "qwen/qwen3.8-27b",
+          messages: [
+            {
+              role: "system",
+              content: `
+أنت معلم خصوصي ممتاز.
+
+الطالب لم يفهم الشرح السابق، لذلك اشرح الفكرة نفسها من جديد بطريقة مختلفة فعلًا.
+
+التزم بالقواعد التالية:
+- لا تكرر الشرح السابق ولا تكتفِ بتغيير كلماته.
+- ابدأ من أبسط أساس تحتاجه الفكرة.
+- استخدم تشبيهًا محسوسًا أو موقفًا من الحياة إذا كان مناسبًا.
+- قسّم الفكرة الصعبة إلى خطوات صغيرة.
+- اشرح المصطلحات التي قد تكون غير مفهومة.
+- أضف مثالًا جديدًا مختلفًا عن المثال السابق.
+- اشرح لماذا وكيف، ولا تكتفِ بذكر النتائج.
+- حافظ على الدقة العلمية ومعلومات النقطة الأصلية.
+- لا تنتقل إلى موضوع جديد؛ أعد شرح هذه النقطة فقط.
+- اجعل الشرح طبيعيًا كأن معلمًا يبحث عن طريقة أخرى تناسب الطالب.
+- لا تخترع حقائق أو أرقامًا غير موجودة في المصدر.
+
+أعد كائن JSON واحدًا فقط بهذه البنية:
+{
+  "title": "عنوان النقطة",
+  "cues": [
+    {
+      "text": "الشرح الجديد",
+      "narration": "النص نفسه حرفيًا",
+      "tone": "idea"
+    },
+    {
+      "text": "مثال جديد أو توضيح",
+      "narration": "النص نفسه حرفيًا",
+      "tone": "example"
+    }
+  ],
+  "diagram": {
+    "kind": "none",
+    "labels": [],
+    "headers": [],
+    "rows": []
+  }
+}
+
+يمكنك استخدام من 2 إلى 4 بطاقات.
+أنواع tone المسموحة فقط:
+idea, detail, example, formula.
+
+استخدم المخطط المناسب إذا كان يساعد على الفهم.
+لا تضف حقولًا أخرى.
+أعد JSON فقط.
+`,
+            },
+            {
+              role: "user",
+              content:
+                "هذه النقطة التي لم يفهمها الطالب. أعد شرحها بطريقة تعليمية مختلفة:\n\n" +
+                JSON.stringify(originalPoint),
+            },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.65,
+          max_completion_tokens: 1800,
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      const details = await response.text();
+
+      console.error(
+        "Point re-explanation failed:",
+        response.status,
+        details.slice(0, 1000),
+      );
+
+      throw new Error("تعذّرت إعادة شرح النقطة.");
+    }
+
+    const result = (await response.json()) as {
+      choices?: Array<{
+        message?: { content?: string | null };
+      }>;
+    };
+
+    const output = result.choices?.[0]?.message?.content;
+
+    if (!output) {
+      throw new Error("لم يصل شرح جديد من الذكاء الاصطناعي.");
+    }
+
+    const parsed = JSON.parse(output);
+
+    if (parsed && typeof parsed === "object" && Array.isArray(parsed.cues)) {
+      for (const cue of parsed.cues) {
+        if (!cue || typeof cue !== "object") continue;
+
+        delete cue.heading;
+
+        if (cue.tone === "definition") {
+          cue.tone = "detail";
+        }
+
+        if (
+          !["idea", "detail", "example", "formula"].includes(cue.tone)
+        ) {
+          cue.tone = "idea";
+        }
+
+        if (typeof cue.text === "string") {
+          cue.narration = cue.text;
+        }
+      }
+    }
+
+    if (
+      !parsed.diagram ||
+      typeof parsed.diagram !== "object" ||
+      Array.isArray(parsed.diagram)
+    ) {
+      parsed.diagram = {
+        kind: "none",
+        labels: [],
+        headers: [],
+        rows: [],
+      };
+    }
+
+    if (!Array.isArray(parsed.diagram.labels)) {
+      parsed.diagram.labels = [];
+    }
+
+    if (!Array.isArray(parsed.diagram.headers)) {
+      parsed.diagram.headers = [];
+    }
+
+    if (!Array.isArray(parsed.diagram.rows)) {
+      parsed.diagram.rows = [];
+    }
+
+    return pointSchema.parse(parsed);
+  } catch (error) {
+    console.error("Point re-explanation error:", error);
+
+    throw new Error(
+      error instanceof Error
+        ? error.message
+        : "تعذّرت إعادة شرح النقطة.",
+    );
   }
 }
