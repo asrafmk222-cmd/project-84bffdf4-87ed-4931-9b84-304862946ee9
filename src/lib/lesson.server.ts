@@ -1,4 +1,3 @@
-
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import { lessonSchema, type Lesson } from "./lesson";
 
@@ -104,7 +103,7 @@ async function askGroq(content: string): Promise<Lesson> {
         method: "POST",
         signal: AbortSignal.timeout(90000),
         headers: {
-          Authorization: \`Bearer \${apiKey}\`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -131,7 +130,7 @@ async function askGroq(content: string): Promise<Lesson> {
     );
 
     if (response.status !== 429) {
-      throw new Error(\`Groq request failed: \${response.status}\`);
+      throw new Error(`Groq request failed: ${response.status}`);
     }
 
     if (attempt === 2) {
@@ -318,3 +317,4 @@ export async function synthesizeArabic(text: string) {
     throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
+
