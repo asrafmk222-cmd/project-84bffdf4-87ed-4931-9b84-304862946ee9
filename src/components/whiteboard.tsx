@@ -40,13 +40,9 @@ function getVisibleText(text: string, progress: number) {
   return characters.slice(0, count).join("");
 }
 
-function EquationCard({
-  text,
-}: {
-  text: string;
-}) {
+function EquationCard({ text }: { text: string }) {
   return (
-    <div className="my-5 border-y border-sky-200 py-5">
+    <div className="my-6 py-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-bold text-sky-800">
         <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-lg">
           ∑
@@ -56,7 +52,7 @@ function EquationCard({
 
       <div
         dir="auto"
-        className="overflow-x-auto rounded-xl bg-sky-50 px-4 py-5 text-center font-mono text-xl font-bold leading-relaxed text-slate-800 sm:text-2xl"
+        className="overflow-x-auto border-y border-sky-200 bg-sky-50/70 px-4 py-5 text-center font-mono text-xl font-bold leading-relaxed text-slate-800 sm:text-2xl"
       >
         {text}
       </div>
@@ -86,9 +82,7 @@ function CueContent({
       <div className="mb-2 text-xs font-bold text-teal-700">
         {getCueLabel(cue.tone)}
         {active && progress < 1 ? (
-          <span className="mr-2 inline-block animate-pulse">
-            ●
-          </span>
+          <span className="mr-2 inline-block animate-pulse">●</span>
         ) : null}
       </div>
 
@@ -119,34 +113,39 @@ function Diagram({
   }
 
   return (
-    <section className="mt-8 border-t-2 border-dashed border-teal-200 pt-6">
-      <h3 className="mb-5 flex items-center gap-2 text-lg font-bold text-teal-800">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-teal-50">
+    <section className="my-9 py-2">
+      <h3 className="mb-6 flex items-center gap-2 text-base font-bold text-teal-800 sm:text-lg">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-teal-50">
           ◈
         </span>
-        توضيح بصري: {title}
+        توضيح بصري
       </h3>
 
       {diagram.kind === "mindmap" ? (
-        <div className="space-y-4">
-          <div className="mx-auto max-w-sm rounded-xl border-2 border-teal-500 bg-teal-50 p-4 text-center font-bold leading-8 text-teal-900">
+        <div className="mx-auto max-w-3xl py-3">
+          <div className="mx-auto max-w-sm rounded-2xl border-2 border-teal-500 bg-teal-50 px-5 py-4 text-center font-extrabold leading-8 text-teal-900 shadow-sm">
             {title}
           </div>
 
-          <div className="mx-auto h-6 w-0.5 bg-teal-300" />
+          <div className="mx-auto h-7 w-0.5 bg-teal-400" />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {labels.map((label, index) => (
-              <div
-                key={`${label}-${index}`}
-                className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-center leading-7 text-slate-800"
-              >
-                <span className="mb-2 block text-xs font-bold text-sky-700">
-                  فرع {index + 1}
-                </span>
-                {label}
-              </div>
-            ))}
+          <div className="relative">
+            <div className="absolute right-[12.5%] left-[12.5%] top-0 h-0.5 bg-teal-300" />
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-5 pt-0 sm:grid-cols-3 sm:gap-x-5">
+              {labels.map((label, index) => (
+                <div
+                  key={`${label}-${index}`}
+                  className="relative flex flex-col items-center"
+                >
+                  <div className="h-5 w-0.5 bg-teal-300" />
+
+                  <div className="w-full rounded-xl border border-sky-200 bg-sky-50 px-3 py-4 text-center text-sm font-semibold leading-7 text-slate-800 sm:text-base">
+                    {label}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
@@ -158,10 +157,7 @@ function Diagram({
               key={`${label}-${index}`}
               className="w-full max-w-md text-center"
             >
-              <div className="rounded-xl border-2 border-sky-200 bg-sky-50 p-4 font-bold leading-7 text-slate-800">
-                <span className="mb-1 block text-xs text-sky-700">
-                  المرحلة {index + 1}
-                </span>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 font-bold leading-7 text-slate-800">
                 {label}
               </div>
 
@@ -180,7 +176,7 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              className={`rounded-xl border-2 p-4 ${
+              className={`rounded-xl border p-4 ${
                 index % 2 === 0
                   ? "border-teal-200 bg-teal-50"
                   : "border-amber-200 bg-amber-50"
@@ -189,6 +185,7 @@ function Diagram({
               <span className="mb-2 block text-xs font-bold text-slate-500">
                 {index === 0 ? "الجانب الأول" : `الجانب ${index + 1}`}
               </span>
+
               <p className="text-center font-bold leading-8 text-slate-800">
                 {label}
               </p>
@@ -283,14 +280,12 @@ function LessonSection({
   activePointIndex,
   activeCueIndex,
   cueProgress,
-  lessonTitle,
 }: {
   point: LessonPoint;
   pointIndex: number;
   activePointIndex: number;
   activeCueIndex: number;
   cueProgress: number;
-  lessonTitle: string;
 }) {
   const isActivePoint = pointIndex === activePointIndex;
   const isPastPoint = pointIndex < activePointIndex;
@@ -308,23 +303,11 @@ function LessonSection({
   return (
     <section
       id={`lesson-point-${pointIndex}`}
-      className="scroll-mt-6 border-b border-slate-200 pb-8"
+      className="scroll-mt-6 py-2"
     >
-      <div className="mb-5 flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-sm font-bold text-white">
-          {pointIndex + 1}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-bold text-teal-700">
-            المحور {pointIndex + 1}
-          </span>
-
-          <h2 className="mt-1 text-xl font-bold leading-relaxed text-slate-900 sm:text-2xl">
-            {point.title}
-          </h2>
-        </div>
-      </div>
+      <h2 className="mb-4 text-xl font-extrabold leading-relaxed text-slate-900 sm:text-2xl">
+        {point.title}
+      </h2>
 
       <div>
         {point.cues.slice(0, visibleCueCount).map((cue, cueIndex) => {
@@ -355,7 +338,7 @@ function LessonSection({
       {shouldShowDiagram ? (
         <Diagram
           diagram={point.diagram}
-          title={point.title || lessonTitle}
+          title={point.title}
         />
       ) : null}
     </section>
@@ -393,7 +376,6 @@ export function Whiteboard({
 
     const characters = Array.from(cue.text).length;
 
-    // سرعة كتابة طبيعية، مع حد أدنى وأعلى للمدة.
     const duration = Math.min(
       20000,
       Math.max(5000, characters * 85),
@@ -448,7 +430,7 @@ export function Whiteboard({
   return (
     <main
       dir="rtl"
-      className="mx-auto min-h-[70vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm sm:px-8 sm:py-9"
+      className="mx-auto min-h-[70vh] w-full max-w-5xl bg-white px-5 py-6 sm:px-8 sm:py-9"
     >
       <style>{`
         @keyframes wb-cursor-blink {
@@ -467,7 +449,7 @@ export function Whiteboard({
         }
       `}</style>
 
-      <header className="mb-8 border-b-2 border-teal-100 pb-5">
+      <header className="mb-8 border-b border-teal-100 pb-5">
         <div className="mb-3 flex items-center gap-2 text-sm font-bold text-teal-700">
           <span className="size-2 rounded-full bg-teal-500" />
           السبورة التعليمية
@@ -493,7 +475,6 @@ export function Whiteboard({
             activePointIndex={pointIndex}
             activeCueIndex={cueIndex}
             cueProgress={progress}
-            lessonTitle={lesson.title}
           />
         ))}
 
@@ -513,7 +494,7 @@ export function Whiteboard({
             انتهى شرح الدرس
           </p>
           <p className="mt-1 text-sm leading-6 text-slate-500">
-            يمكنك مراجعة المحاور السابقة.
+            يمكنك مراجعة الشرح السابق.
           </p>
         </footer>
       ) : null}
