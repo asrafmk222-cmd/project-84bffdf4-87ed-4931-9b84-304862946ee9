@@ -21,127 +21,87 @@ function isEquation(cue: LessonCue) {
   );
 }
 
-function getCueStyle(tone: LessonCue["tone"]) {
+function getCueLabel(tone: LessonCue["tone"]) {
   switch (tone) {
     case "example":
-      return {
-        card: "border-amber-300 bg-amber-50",
-        label: "مثال تطبيقي",
-        labelStyle: "bg-amber-100 text-amber-800",
-        dot: "bg-amber-500",
-      };
+      return "مثال تطبيقي";
     case "formula":
-      return {
-        card: "border-sky-300 bg-sky-50",
-        label: "قانون أو معادلة",
-        labelStyle: "bg-sky-100 text-sky-800",
-        dot: "bg-sky-500",
-      };
+      return "قانون أو معادلة";
     case "detail":
-      return {
-        card: "border-violet-200 bg-violet-50",
-        label: "توضيح",
-        labelStyle: "bg-violet-100 text-violet-800",
-        dot: "bg-violet-500",
-      };
+      return "توضيح";
     default:
-      return {
-        card: "border-teal-200 bg-teal-50",
-        label: "الفكرة الرئيسية",
-        labelStyle: "bg-teal-100 text-teal-800",
-        dot: "bg-teal-600",
-      };
+      return "الفكرة الرئيسية";
   }
 }
 
-function EquationCard({ text }: { text: string }) {
+function getVisibleText(text: string, progress: number) {
+  const characters = Array.from(text);
+  const count = Math.floor(characters.length * progress);
+  return characters.slice(0, count).join("");
+}
+
+function EquationCard({
+  text,
+}: {
+  text: string;
+}) {
   return (
-    <div className="my-3 rounded-xl border-2 border-sky-300 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+    <div className="my-5 border-y border-sky-200 py-5">
+      <div className="mb-3 flex items-center gap-2 text-sm font-bold text-sky-800">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-lg">
           ∑
         </span>
-        <span className="text-sm font-bold text-sky-800">
-          المعادلة أو القانون
-        </span>
+        قانون أو معادلة
       </div>
 
       <div
         dir="auto"
-        className="overflow-x-auto rounded-lg bg-sky-50 px-3 py-5 text-center font-mono text-xl font-bold leading-relaxed text-slate-800 sm:text-2xl"
+        className="overflow-x-auto rounded-xl bg-sky-50 px-4 py-5 text-center font-mono text-xl font-bold leading-relaxed text-slate-800 sm:text-2xl"
       >
         {text}
       </div>
-
-      <p className="mt-3 text-xs leading-6 text-slate-600">
-        اقرأ الرموز والعلاقات كما وردت في الدرس.
-      </p>
     </div>
   );
 }
 
-function CueCard({
+function CueContent({
   cue,
   active,
   progress,
-  revealDelayMs,
 }: {
   cue: LessonCue;
   active: boolean;
   progress: number;
-  revealDelayMs: number;
 }) {
-  const style = getCueStyle(cue.tone);
+  const visibleText = active
+    ? getVisibleText(cue.text, progress)
+    : cue.text;
 
-  // Array.from يحافظ على الحروف العربية المركبة أثناء الكتابة التدريجية.
-  const characters = Array.from(cue.text);
-
-  const visibleText =
-    active && progress < 1
-      ? characters
-          .slice(
-            0,
-            Math.max(1, Math.ceil(characters.length * progress)),
-          )
-          .join("")
-      : cue.text;
+  if (isEquation(cue)) {
+    return <EquationCard text={visibleText} />;
+  }
 
   return (
-    <article
-      style={{ animationDelay: `${revealDelayMs}ms` }}
-      className={`wb-card-enter rounded-2xl border p-4 shadow-sm transition-all duration-500 sm:p-5 ${
-        style.card
-      } ${
-        active
-          ? "ring-2 ring-teal-500 ring-offset-2 shadow-md"
-          : "opacity-95"
-      }`}
-    >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-bold ${style.labelStyle}`}
-        >
-          {style.label}
-        </span>
-
-        {active ? (
-          <span className="text-xs font-semibold text-teal-700">
-            جاري الشرح
+    <div className="my-5">
+      <div className="mb-2 text-xs font-bold text-teal-700">
+        {getCueLabel(cue.tone)}
+        {active && progress < 1 ? (
+          <span className="mr-2 inline-block animate-pulse">
+            ●
           </span>
         ) : null}
       </div>
 
-      {isEquation(cue) ? (
-        <EquationCard text={visibleText} />
-      ) : (
-        <p
-          dir="auto"
-          className="whitespace-pre-wrap text-base font-medium leading-[2.1] text-slate-800 sm:text-lg"
-        >
-          {visibleText}
-        </p>
-      )}
-    </article>
+      <p
+        dir="auto"
+        className="whitespace-pre-wrap text-base font-medium leading-[2.2] text-slate-800 sm:text-lg"
+      >
+        {visibleText}
+        {active && progress < 1 ? (
+          <span className="mr-0.5 inline-block h-5 w-0.5 animate-pulse bg-teal-600 align-middle" />
+        ) : null}
+      </p>
+    </div>
   );
 }
 
@@ -159,19 +119,17 @@ function Diagram({
   }
 
   return (
-    <section className="wb-diagram-enter mt-6 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6">
-      <div className="mb-5 flex items-center gap-2">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-teal-100 text-lg text-teal-800">
+    <section className="mt-8 border-t-2 border-dashed border-teal-200 pt-6">
+      <h3 className="mb-5 flex items-center gap-2 text-lg font-bold text-teal-800">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-teal-50">
           ◈
         </span>
-        <h3 className="font-bold text-slate-800">
-          توضيح بصري: {title}
-        </h3>
-      </div>
+        توضيح بصري: {title}
+      </h3>
 
       {diagram.kind === "mindmap" ? (
         <div className="space-y-4">
-          <div className="mx-auto max-w-sm rounded-2xl border-2 border-teal-500 bg-teal-50 p-4 text-center font-bold leading-8 text-teal-900">
+          <div className="mx-auto max-w-sm rounded-xl border-2 border-teal-500 bg-teal-50 p-4 text-center font-bold leading-8 text-teal-900">
             {title}
           </div>
 
@@ -181,8 +139,7 @@ function Diagram({
             {labels.map((label, index) => (
               <div
                 key={`${label}-${index}`}
-                style={{ animationDelay: `${index * 140}ms` }}
-                className="wb-diagram-item relative rounded-xl border border-sky-200 bg-sky-50 p-4 text-center font-semibold leading-7 text-slate-800"
+                className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-center leading-7 text-slate-800"
               >
                 <span className="mb-2 block text-xs font-bold text-sky-700">
                   فرع {index + 1}
@@ -199,10 +156,9 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              style={{ animationDelay: `${index * 180}ms` }}
-              className="wb-diagram-item w-full max-w-md"
+              className="w-full max-w-md text-center"
             >
-              <div className="rounded-xl border-2 border-sky-200 bg-sky-50 p-4 text-center font-bold leading-7 text-slate-800">
+              <div className="rounded-xl border-2 border-sky-200 bg-sky-50 p-4 font-bold leading-7 text-slate-800">
                 <span className="mb-1 block text-xs text-sky-700">
                   المرحلة {index + 1}
                 </span>
@@ -210,7 +166,7 @@ function Diagram({
               </div>
 
               {index < labels.length - 1 ? (
-                <div className="py-1 text-center text-2xl font-bold text-teal-600">
+                <div className="py-1 text-2xl font-bold text-teal-600">
                   ↓
                 </div>
               ) : null}
@@ -224,8 +180,7 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              style={{ animationDelay: `${index * 160}ms` }}
-              className={`wb-diagram-item rounded-xl border-2 p-4 ${
+              className={`rounded-xl border-2 p-4 ${
                 index % 2 === 0
                   ? "border-teal-200 bg-teal-50"
                   : "border-amber-200 bg-amber-50"
@@ -247,19 +202,20 @@ function Diagram({
           {labels.map((label, index) => (
             <div
               key={`${label}-${index}`}
-              style={{ animationDelay: `${index * 180}ms` }}
-              className="wb-diagram-item w-full max-w-md"
+              className="w-full max-w-md text-center"
             >
-              <div className="rounded-full border-2 border-teal-300 bg-teal-50 px-4 py-3 text-center font-bold leading-7 text-teal-900">
+              <div className="rounded-full border-2 border-teal-300 bg-teal-50 px-4 py-3 font-bold leading-7 text-teal-900">
                 {label}
               </div>
+
               {index < labels.length - 1 ? (
-                <div className="py-1 text-center text-2xl font-bold text-teal-600">
+                <div className="py-1 text-2xl font-bold text-teal-600">
                   ↓
                 </div>
               ) : null}
             </div>
           ))}
+
           <div className="mt-2 rounded-full border border-amber-300 bg-amber-50 px-5 py-2 text-sm font-bold text-amber-800">
             تتكرر الدورة
           </div>
@@ -282,11 +238,14 @@ function Diagram({
                   ))}
                 </tr>
               </thead>
+
               <tbody>
                 {diagram.rows.map((row, rowIndex) => (
                   <tr
                     key={rowIndex}
-                    className={rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50"}
+                    className={
+                      rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50"
+                    }
                   >
                     {row.map((cell, cellIndex) => (
                       <td
@@ -306,8 +265,7 @@ function Diagram({
             {labels.map((label, index) => (
               <div
                 key={`${label}-${index}`}
-                style={{ animationDelay: `${index * 140}ms` }}
-                className="wb-diagram-item rounded-lg border border-teal-200 bg-teal-50 p-3 font-medium leading-7"
+                className="rounded-lg border border-teal-200 bg-teal-50 p-3 font-medium leading-7"
               >
                 {label}
               </div>
@@ -335,18 +293,25 @@ function LessonSection({
   lessonTitle: string;
 }) {
   const isActivePoint = pointIndex === activePointIndex;
+  const isPastPoint = pointIndex < activePointIndex;
+
+  const visibleCueCount = isPastPoint
+    ? point.cues.length
+    : Math.min(activeCueIndex + 1, point.cues.length);
+
+  const shouldShowDiagram =
+    isPastPoint ||
+    (isActivePoint &&
+      activeCueIndex >= point.cues.length - 1 &&
+      cueProgress >= 1);
 
   return (
     <section
       id={`lesson-point-${pointIndex}`}
-      className={`scroll-mt-6 rounded-3xl border p-4 sm:p-6 ${
-        isActivePoint
-          ? "border-teal-300 bg-white shadow-md"
-          : "border-slate-200 bg-white/80"
-      }`}
+      className="scroll-mt-6 border-b border-slate-200 pb-8"
     >
       <div className="mb-5 flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-sm font-bold text-white">
           {pointIndex + 1}
         </span>
 
@@ -354,49 +319,45 @@ function LessonSection({
           <span className="text-xs font-bold text-teal-700">
             المحور {pointIndex + 1}
           </span>
+
           <h2 className="mt-1 text-xl font-bold leading-relaxed text-slate-900 sm:text-2xl">
             {point.title}
           </h2>
         </div>
-
-        {isActivePoint ? (
-          <span className="shrink-0 rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
-            الآن
-          </span>
-        ) : null}
       </div>
 
-      <div className="space-y-4">
-        {point.cues.map((cue, cueIndex) => {
+      <div>
+        {point.cues.slice(0, visibleCueCount).map((cue, cueIndex) => {
           const isCurrent =
             isActivePoint && cueIndex === activeCueIndex;
 
           const isPast =
-            pointIndex < activePointIndex ||
+            isPastPoint ||
             (isActivePoint && cueIndex < activeCueIndex);
 
           const progress = isPast
             ? 1
             : isCurrent
-              ? Math.max(0, Math.min(1, cueProgress))
-              : 1;
+              ? cueProgress
+              : 0;
 
           return (
-            <CueCard
+            <CueContent
               key={`${pointIndex}-${cueIndex}`}
               cue={cue}
               active={isCurrent}
               progress={progress}
-              revealDelayMs={Math.min(cueIndex * 220, 1100)}
             />
           );
         })}
       </div>
 
-      <Diagram
-        diagram={point.diagram}
-        title={point.title || lessonTitle}
-      />
+      {shouldShowDiagram ? (
+        <Diagram
+          diagram={point.diagram}
+          title={point.title || lessonTitle}
+        />
+      ) : null}
     </section>
   );
 }
@@ -407,6 +368,8 @@ export function Whiteboard({
   cueIndex,
   cueProgress,
 }: WhiteboardProps) {
+  const [writingProgress, setWritingProgress] = useState(0);
+
   useEffect(() => {
     const element = document.getElementById(
       `lesson-point-${pointIndex}`,
@@ -420,8 +383,6 @@ export function Whiteboard({
     }
   }, [pointIndex]);
 
-  const [writingProgress, setWritingProgress] = useState(0);
-
   useEffect(() => {
     setWritingProgress(0);
 
@@ -430,12 +391,12 @@ export function Whiteboard({
 
     if (!cue) return;
 
-    const words = cue.text.trim().split(/\s+/).filter(Boolean);
+    const characters = Array.from(cue.text).length;
 
-    // وقت أطول قليلًا للنصوص الطويلة، مع حد أعلى حتى لا يصبح الانتظار مملًا.
+    // سرعة كتابة طبيعية، مع حد أدنى وأعلى للمدة.
     const duration = Math.min(
-      22000,
-      Math.max(4500, words.length * 500),
+      20000,
+      Math.max(5000, characters * 85),
     );
 
     let frameId = 0;
@@ -472,104 +433,90 @@ export function Whiteboard({
   const currentPoint = lesson.points[pointIndex];
   const currentCue = currentPoint?.cues[cueIndex];
 
-  const progress =
-    currentCue && cueProgress > 0
-      ? Math.max(writingProgress, cueProgress)
-      : writingProgress;
+  const progress = currentCue
+    ? Math.max(
+        writingProgress,
+        Math.max(0, Math.min(1, cueProgress)),
+      )
+    : 1;
+
+  const visiblePoints = lesson.points.slice(
+    0,
+    Math.min(pointIndex + 1, lesson.points.length),
+  );
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 pb-8">
+    <main
+      dir="rtl"
+      className="mx-auto min-h-[70vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm sm:px-8 sm:py-9"
+    >
       <style>{`
-        @keyframes wb-card-appear {
-          from {
-            opacity: 0;
-            transform: translateY(16px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+        @keyframes wb-cursor-blink {
+          0%, 49% { opacity: 1; }
+          50%, 100% { opacity: 0; }
         }
 
-        @keyframes wb-diagram-appear {
-          from {
-            opacity: 0;
-            transform: translateY(12px) scale(0.99);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        .wb-card-enter {
-          animation: wb-card-appear 650ms cubic-bezier(.2,.7,.2,1) both;
-        }
-
-        .wb-diagram-enter {
-          animation: wb-diagram-appear 750ms ease-out both;
-          animation-delay: 250ms;
-        }
-
-        .wb-diagram-item {
-          animation: wb-card-appear 550ms ease-out both;
+        .wb-writing-cursor {
+          animation: wb-cursor-blink 900ms step-end infinite;
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .wb-card-enter,
-          .wb-diagram-enter,
-          .wb-diagram-item {
-            animation: none !important;
+          .wb-writing-cursor {
+            animation: none;
           }
         }
       `}</style>
 
-      <header className="wb-card-enter rounded-3xl border border-teal-200 bg-gradient-to-l from-teal-50 via-white to-sky-50 p-5 shadow-sm sm:p-7">
-        <span className="text-sm font-bold text-teal-700">
-          شرح الدرس
-        </span>
+      <header className="mb-8 border-b-2 border-teal-100 pb-5">
+        <div className="mb-3 flex items-center gap-2 text-sm font-bold text-teal-700">
+          <span className="size-2 rounded-full bg-teal-500" />
+          السبورة التعليمية
+        </div>
 
-        <h1 className="mt-2 text-2xl font-extrabold leading-relaxed text-slate-900 sm:text-3xl">
+        <h1 className="text-2xl font-extrabold leading-relaxed text-slate-900 sm:text-3xl">
           {lesson.title}
         </h1>
 
-        <p className="mt-3 text-sm leading-7 text-slate-600">
-          شرح منظم يجمع الأفكار والتوضيحات والمعادلات والمخططات.
+        <p className="mt-2 text-sm leading-7 text-slate-500">
+          {currentCue && progress < 1
+            ? "يتم كتابة الشرح على السبورة..."
+            : "مساحة الشرح والتوضيح"}
         </p>
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
-            {lesson.points.length} محاور
-          </span>
-          <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">
-            شرح بصري
-          </span>
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
-            أمثلة وقوانين
-          </span>
-        </div>
       </header>
 
-      {lesson.points.map((point, index) => (
-        <LessonSection
-          key={`${index}-${point.title}`}
-          point={point}
-          pointIndex={index}
-          activePointIndex={pointIndex}
-          activeCueIndex={cueIndex}
-          cueProgress={progress}
-          lessonTitle={lesson.title}
-        />
-      ))}
+      <div className="min-h-[350px]">
+        {visiblePoints.map((point, index) => (
+          <LessonSection
+            key={`${index}-${point.title}`}
+            point={point}
+            pointIndex={index}
+            activePointIndex={pointIndex}
+            activeCueIndex={cueIndex}
+            cueProgress={progress}
+            lessonTitle={lesson.title}
+          />
+        ))}
 
-      <footer className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-center">
-        <p className="font-bold leading-7 text-teal-900">
-          انتهى عرض محاور الدرس
-        </p>
-        <p className="mt-1 text-sm leading-6 text-teal-700">
-          يمكنك الرجوع إلى أي محور ومراجعته مرة أخرى.
-        </p>
-      </footer>
-    </div>
+        {currentCue && progress < 1 ? (
+          <span
+            aria-hidden="true"
+            className="wb-writing-cursor mr-1 inline-block h-5 w-0.5 bg-teal-600 align-middle"
+          />
+        ) : null}
+      </div>
+
+      {pointIndex >= lesson.points.length - 1 &&
+      cueIndex >= (currentPoint?.cues.length ?? 1) - 1 &&
+      progress >= 1 ? (
+        <footer className="mt-8 border-t border-teal-100 pt-5 text-center">
+          <p className="font-bold leading-7 text-teal-800">
+            انتهى شرح الدرس
+          </p>
+          <p className="mt-1 text-sm leading-6 text-slate-500">
+            يمكنك مراجعة المحاور السابقة.
+          </p>
+        </footer>
+      ) : null}
+    </main>
   );
 }
