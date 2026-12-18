@@ -28,30 +28,34 @@ export const diagramSchema = z
   })
   .strict();
 
+export const lessonPointSchema = z
+  .object({
+    title: z.string().min(2).max(80),
+    cues: z.array(cueSchema).min(1).max(4),
+    diagram: diagramSchema,
+  })
+  .strict();
+
+// مخطط الجزء الواحد: يسمح بمجموعة واحدة على الأقل.
+export const lessonChunkSchema = z
+  .object({
+    title: z.string().min(2).max(100),
+    points: z.array(lessonPointSchema).min(1).max(35),
+  })
+  .strict();
+
+// مخطط الدرس النهائي: يشترط ثلاث مجموعات على الأقل.
 export const lessonSchema = z
   .object({
     title: z.string().min(2).max(100),
-    points: z
-      .array(
-        z
-          .object({
-            title: z.string().min(2).max(80),
-
-            // نقبل بطاقة واحدة أو أكثر في كل مجموعة.
-            cues: z.array(cueSchema).min(1).max(4),
-
-            diagram: diagramSchema,
-          })
-          .strict(),
-      )
-      .min(3)
-      .max(35),
+    points: z.array(lessonPointSchema).min(3).max(35),
   })
   .strict();
 
 export type LessonCue = z.infer<typeof cueSchema>;
 export type LessonDiagram = z.infer<typeof diagramSchema>;
-export type LessonPoint = z.infer<typeof lessonSchema>["points"][number];
+export type LessonPoint = z.infer<typeof lessonPointSchema>;
+export type LessonChunk = z.infer<typeof lessonChunkSchema>;
 export type Lesson = z.infer<typeof lessonSchema>;
 
 export interface LessonPosition {
