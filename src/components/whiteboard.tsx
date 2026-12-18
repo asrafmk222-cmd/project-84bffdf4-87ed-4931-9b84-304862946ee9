@@ -190,6 +190,7 @@ export function Whiteboard({
 
   const lastCue = cueIndex === point.cues.length - 1;
   const showDiagram = lastCue && cueProgress >= 0.95;
+  const showMindmap = point.diagram.kind === "mindmap";
 
   return (
     <div
@@ -201,10 +202,8 @@ export function Whiteboard({
         backgroundPosition: "0 10px",
       }}
     >
-      {/* هامش الدفتر */}
       <div className="pointer-events-none absolute bottom-0 left-0 top-0 w-[48px] border-r border-[#d58d8d]/70 bg-[#f7f1e4]/50 sm:w-[65px]" />
 
-      {/* ثقوب الدفتر */}
       <div className="pointer-events-none absolute left-[13px] top-12 flex flex-col gap-28 sm:left-5">
         {[0, 1, 2, 3, 4, 5].map((item) => (
           <span
@@ -215,7 +214,6 @@ export function Whiteboard({
       </div>
 
       <div className="relative z-10 px-5 pb-12 pl-[62px] pt-8 sm:px-12 sm:pb-16 sm:pl-[100px] sm:pt-12">
-        {/* عنوان الدرس */}
         <div className="mb-8 border-b-2 border-dashed border-[#c8bba2] pb-5 text-center">
           <div className="mb-3 text-xs font-medium text-[#8a8171] sm:text-sm">
             دفتر الشرح والملاحظات
@@ -225,7 +223,6 @@ export function Whiteboard({
           </div>
         </div>
 
-        {/* عنوان النقطة */}
         <div className="mb-8 flex justify-center">
           <div className="relative max-w-full border-2 border-[#a97869] bg-[#fff9eb] px-5 py-3 text-center shadow-[2px_3px_0px_rgba(169,120,105,0.15)] sm:px-9">
             <span className="absolute -left-2 -top-2 size-4 rotate-12 border border-[#a97869] bg-[#f4e6ce]" />
@@ -236,7 +233,16 @@ export function Whiteboard({
           </div>
         </div>
 
-        {/* محتوى الشرح */}
+        {/* الخريطة الذهنية تظهر قبل شرح الفروع */}
+        {showMindmap ? (
+          <div className="mb-8 border-b-2 border-dashed border-[#c8bba2] pb-5">
+            <div className="mb-3 text-center font-board text-lg font-bold text-[#8a6652]">
+              خريطة الموضوع وفروعه
+            </div>
+            <NotebookDiagram diagram={point.diagram} />
+          </div>
+        ) : null}
+
         <div className="space-y-7">
           {point.cues.map((cue, index) => {
             const isCurrent = index === cueIndex;
@@ -305,8 +311,8 @@ export function Whiteboard({
           })}
         </div>
 
-        {/* المخطط */}
-        {showDiagram ? (
+        {/* بقية أنواع المخططات تظهر بعد الشرح */}
+        {showDiagram && !showMindmap ? (
           <div className="mt-8 border-t-2 border-dashed border-[#c8bba2] pt-5">
             <div className="mb-3 text-center font-board text-lg font-bold text-[#8a6652]">
               لنرتب الفكرة بصريًا
@@ -315,7 +321,6 @@ export function Whiteboard({
           </div>
         ) : null}
 
-        {/* نهاية الصفحة */}
         {lastCue && writingProgress >= 1 ? (
           <div className="mt-10 border-t border-dashed border-[#c8bba2] pt-4 text-center font-board text-sm text-[#8d8475]">
             نهاية هذه الصفحة من الشرح
