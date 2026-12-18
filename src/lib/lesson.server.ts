@@ -1,8 +1,10 @@
 
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import {
+  lessonChunkSchema,
   lessonSchema,
   type Lesson,
+  type LessonChunk,
   type LessonPoint,
 } from "./lesson";
 import { splitLessonText } from "./lesson-chunks";
@@ -23,45 +25,47 @@ const GROQ_MODELS = [
   "openai/gpt-oss-20b",
 ] as const;
 
-// سقف أصغر لتقليل احتمالية تجاوز حد الإخراج في الدقيقة.
 const MAX_COMPLETION_TOKENS = 750;
 
 const lessonPrompt = `
-أنت معلم خصوصي ممتاز، تشرح لطالب مبتدئ بذكاء ووضوح وتدرج.
+أنت معلم خصوصي تشرح لطالب مبتدئ بوضوح وتدرج.
 
-مهمتك بناء الفهم، لا اختصار الدرس اختصارًا مخلًا ولا إعادة كتابة الكتاب بأسلوب جاف.
+مهمتك بناء الفهم دون اختصار مخل.
 
 قواعد الشرح:
-- ابدأ من الأساس الذي يحتاجه الطالب لفهم الموضوع.
-- انتقل من السهل إلى الأصعب، واربط كل فكرة بما قبلها.
+- ابدأ من الأساس اللازم لفهم الفكرة.
+- انتقل من السهل إلى الأصعب.
 - اشرح المعنى وكيف يحدث ولماذا.
-- فسّر المصطلحات الصعبة قبل استعمالها.
-- استخدم أمثلة واضحة عندما تفيد الفهم.
-- لا تحذف التعريفات أو الأسباب أو النتائج أو الشروط أو الاستثناءات المهمة.
+- فسّر المصطلحات الصعبة.
+- استخدم مثالًا عندما يفيد الفهم.
+- لا تحذف التعريفات والأسباب والنتائج والشروط والاستثناءات المهمة.
 - لا تخترع معلومات أو أرقامًا.
-- اجعل اللغة طبيعية كأن معلمًا يشرح على السبورة.
-- تجنب الفقرات الطويلة والتكرار والحشو.
+- استخدم لغة طبيعية واضحة.
+- تجنب التكرار والحشو.
 - اختر المخطط المناسب: mindmap أو flow أو compare أو cycle أو table أو none.
-- إذا كانت المادة إنجليزية، قدم أمثلة إنجليزية مع ترجمتها وشرحها.
-- في الرياضيات والعلوم، اشرح الرموز والقوانين والوحدات وسبب استخدامها.
+- إذا كانت المادة إنجليزية، قدم أمثلة إنجليزية مع ترجمتها.
+- في الرياضيات والعلوم، وضح الرموز والقوانين والوحدات.
 
-هذا الجزء مقتطف من درس أطول:
-- اشرح محتواه دون افتراض وجود الأجزاء السابقة.
+مهم:
+هذا الجزء مقتطف من درس أطول.
+- اشرح المعلومات الموجودة في هذا الجزء فقط.
+- لا تفترض وجود الأجزاء السابقة.
 - لا تكتب مقدمة عامة طويلة.
 - لا تكرر معلومات لا يضيفها هذا الجزء.
-- حافظ على المعلومات المهمة.
-- أنشئ 3 مجموعات تعليمية.
-- اجعل في كل مجموعة بطاقتين واضحتين ومترابطتين.
 - لا تكتب عبارات مثل الجزء الأول أو الجزء الثاني.
+- أنشئ من مجموعة واحدة إلى ثلاث مجموعات تعليمية حسب محتوى الجزء.
+- لا تضف مجموعة لمجرد إكمال العدد.
+- اجعل لكل مجموعة بطاقة واحدة واضحة ومفيدة.
+- لا تتجاوز 750 رمز إخراج تقريبًا؛ اجعل الشرح مركزًا دون حذف الفكرة الأساسية.
 
-بنية كل بطاقة:
-- text: شرح واضح ومفيد من 8 إلى 500 حرف.
+بنية البطاقة:
+- text: شرح واضح ومفيد من 8 إلى 350 حرفًا.
 - narration: انسخ text نفسه حرفيًا.
 - tone: idea أو detail أو example أو formula.
 
-بنية كل مجموعة:
+بنية المجموعة:
 - title: عنوان موضوعي.
-- cues: بطاقتان.
+- cues: بطاقة واحدة.
 - diagram: مخطط واحد.
 
 بنية diagram:
@@ -70,7 +74,7 @@ const lessonPrompt = `
 - headers: حتى 4 عناصر.
 - rows: حتى 8 صفوف، وفي كل صف حتى 4 عناصر.
 
-أعد JSON صالحًا فقط دون أي كلام خارجه:
+أعد JSON صالحًا فقط:
 {
   "title": "عنوان الدرس",
   "points": [
@@ -78,14 +82,9 @@ const lessonPrompt = `
       "title": "عنوان المجموعة",
       "cues": [
         {
-          "text": "الشرح",
-          "narration": "الشرح نفسه حرفيًا",
+          "text": "شرح الفكرة",
+          "narration": "شرح الفكرة نفسه حرفيًا",
           "tone": "idea"
-        },
-        {
-          "text": "مثال أو توضيح",
-          "narration": "النص نفسه حرفيًا",
-          "tone": "example"
         }
       ],
       "diagram": {
@@ -99,61 +98,63 @@ const lessonPrompt = `
 }
 `;
 
-function normalizeLesson(parsed: any): Lesson {
-  if (Array.isArray(parsed?.points)) {
-    for (const point of parsed.points) {
-      if (!point || typeof point !== "object") continue;
+function normalizeChunk(parsed: any): LessonChunk {
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.points)) {
+    throw new Error("استجابة الجزء لا تحتوي على مجموعات تعليمية.");
+  }
 
-      if (
-        !point.diagram ||
-        typeof point.diagram !== "object" ||
-        Array.isArray(point.diagram)
-      ) {
-        point.diagram = {
-          kind: "none",
-          labels: [],
-          headers: [],
-          rows: [],
-        };
-      }
+  for (const point of parsed.points) {
+    if (!point || typeof point !== "object") continue;
 
-      if (!Array.isArray(point.diagram.labels)) {
-        point.diagram.labels = [];
-      }
+    if (
+      !point.diagram ||
+      typeof point.diagram !== "object" ||
+      Array.isArray(point.diagram)
+    ) {
+      point.diagram = {
+        kind: "none",
+        labels: [],
+        headers: [],
+        rows: [],
+      };
+    }
 
-      if (!Array.isArray(point.diagram.headers)) {
-        point.diagram.headers = [];
-      }
+    if (!Array.isArray(point.diagram.labels)) {
+      point.diagram.labels = [];
+    }
 
-      if (!Array.isArray(point.diagram.rows)) {
-        point.diagram.rows = [];
-      }
+    if (!Array.isArray(point.diagram.headers)) {
+      point.diagram.headers = [];
+    }
 
-      if (Array.isArray(point.cues)) {
-        for (const cue of point.cues) {
-          if (!cue || typeof cue !== "object") continue;
+    if (!Array.isArray(point.diagram.rows)) {
+      point.diagram.rows = [];
+    }
 
-          delete cue.heading;
+    if (Array.isArray(point.cues)) {
+      for (const cue of point.cues) {
+        if (!cue || typeof cue !== "object") continue;
 
-          if (cue.tone === "definition") {
-            cue.tone = "detail";
-          }
+        delete cue.heading;
 
-          if (
-            !["idea", "detail", "example", "formula"].includes(cue.tone)
-          ) {
-            cue.tone = "idea";
-          }
+        if (cue.tone === "definition") {
+          cue.tone = "detail";
+        }
 
-          if (typeof cue.text === "string") {
-            cue.narration = cue.text;
-          }
+        if (
+          !["idea", "detail", "example", "formula"].includes(cue.tone)
+        ) {
+          cue.tone = "idea";
+        }
+
+        if (typeof cue.text === "string") {
+          cue.narration = cue.text;
         }
       }
     }
   }
 
-  return lessonSchema.parse(parsed);
+  return lessonChunkSchema.parse(parsed);
 }
 
 function shouldFallback(status: number): boolean {
@@ -167,10 +168,7 @@ function shouldFallback(status: number): boolean {
   );
 }
 
-function getWaitTime(
-  details: string,
-  response: Response,
-): number {
+function getWaitTime(details: string, response: Response): number {
   const retryAfter = Number(response.headers.get("retry-after"));
 
   if (Number.isFinite(retryAfter) && retryAfter > 0) {
@@ -187,7 +185,6 @@ function getWaitTime(
     }
   }
 
-  // انتظار احتياطي عند عدم تحديد مدة الانتظار.
   return 30000;
 }
 
@@ -195,10 +192,6 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * يجرّب GPT-OSS 120B أولًا ثم GPT-OSS 20B.
- * لا يبدّل عند أخطاء المفتاح أو الطلب غير الصالح.
- */
 async function askGroq(
   content: string,
   systemPrompt: string,
@@ -228,18 +221,10 @@ async function askGroq(
           body: JSON.stringify({
             model,
             messages: [
-              {
-                role: "system",
-                content: systemPrompt,
-              },
-              {
-                role: "user",
-                content,
-              },
+              { role: "system", content: systemPrompt },
+              { role: "user", content },
             ],
-            response_format: {
-              type: "json_object",
-            },
+            response_format: { type: "json_object" },
             temperature,
             reasoning_effort: "low",
             include_reasoning: false,
@@ -286,10 +271,7 @@ async function askGroq(
             );
           }
 
-          console.log(
-            `Rate limit reached. Waiting ${waitMs}ms before fallback.`,
-          );
-
+          console.log(`Rate limit reached. Waiting ${waitMs}ms.`);
           await wait(waitMs);
         }
 
@@ -298,13 +280,21 @@ async function askGroq(
 
       const result = (await response.json()) as {
         choices?: Array<{
+          finish_reason?: string | null;
           message?: {
             content?: string | null;
           };
         }>;
       };
 
-      const output = result.choices?.[0]?.message?.content;
+      const choice = result.choices?.[0];
+      const output = choice?.message?.content;
+
+      if (choice?.finish_reason === "length") {
+        throw new Error(
+          "انتهى حد الإخراج قبل اكتمال الشرح. قلّل حجم الجزء وأعد المحاولة.",
+        );
+      }
 
       if (!output) {
         failures.push(`${model}: empty response`);
@@ -312,7 +302,6 @@ async function askGroq(
       }
 
       console.log(`Groq succeeded with model: ${model}`);
-
       return output;
     } catch (error) {
       if (
@@ -339,16 +328,17 @@ async function askGroq(
   );
 }
 
-/**
- * تحليل جزء من الدرس.
- */
-async function analyzeLessonChunk(content: string): Promise<Lesson> {
+async function analyzeLessonChunk(content: string): Promise<LessonChunk> {
   const output = await askGroq(content, lessonPrompt, 0.25);
 
   try {
-    return normalizeLesson(JSON.parse(output));
+    return normalizeChunk(JSON.parse(output));
   } catch (error) {
-    console.error("Lesson JSON validation failed:", error);
+    console.error("Lesson chunk validation failed:", error);
+
+    if (error instanceof Error && error.message.includes("حد الإخراج")) {
+      throw error;
+    }
 
     throw new Error(
       "وصل رد غير مكتمل أو غير صالح من نموذج الذكاء الاصطناعي.",
@@ -356,9 +346,6 @@ async function analyzeLessonChunk(content: string): Promise<Lesson> {
   }
 }
 
-/**
- * تحليل الدرس كاملًا مع تقسيم النص الطويل.
- */
 export async function explainLessonText(text: string): Promise<Lesson> {
   try {
     const cleanedText = text.trim();
@@ -396,6 +383,12 @@ export async function explainLessonText(text: string): Promise<Lesson> {
       }
 
       allPoints.push(...chunkLesson.points);
+
+      if (allPoints.length > 35) {
+        throw new Error(
+          "نتج عن الدرس عدد كبير جدًا من المجموعات. قسّم الدرس إلى درسين.",
+        );
+      }
     }
 
     const finalLesson = lessonSchema.parse({
@@ -421,9 +414,6 @@ export async function explainLessonText(text: string): Promise<Lesson> {
   }
 }
 
-/**
- * تحويل الصوت الخام PCM إلى WAV.
- */
 function pcmToWav(
   bytes: Uint8Array,
   sampleRate: number,
@@ -457,10 +447,6 @@ function pcmToWav(
   return wav;
 }
 
-/**
- * توليد الصوت العربي.
- * إعدادات الصوت محفوظة كما كانت.
- */
 export async function synthesizeArabic(text: string) {
   try {
     const audio = await generateSpeech({
@@ -506,15 +492,10 @@ export async function synthesizeArabic(text: string) {
     };
   } catch (error) {
     console.error("Arabic narration failed:", error);
-
     throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
 
-/**
- * يعيد شرح نقطة واحدة بأسلوب مختلف.
- * يستخدم نظام التبديل نفسه بين النموذجين.
- */
 export async function reexplainLessonPoint(
   pointJson: string,
 ): Promise<LessonPoint> {
@@ -525,15 +506,15 @@ export async function reexplainLessonPoint(
     const reexplainPrompt = `
 أنت معلم خصوصي ممتاز. الطالب لم يفهم الشرح السابق.
 
-أعد شرح الفكرة نفسها بطريقة مختلفة فعلًا:
+أعد شرح الفكرة نفسها بطريقة مختلفة:
 - ابدأ من أبسط أساس تحتاجه الفكرة.
 - استخدم تشبيهًا أو موقفًا حياتيًا عند الحاجة.
 - قسّم الفكرة الصعبة إلى خطوات صغيرة.
 - أضف مثالًا جديدًا.
-- اشرح لماذا وكيف، وحافظ على دقة معلومات النقطة.
+- اشرح لماذا وكيف، وحافظ على دقة المعلومات.
 - لا تنتقل إلى موضوع جديد.
-- أعد JSON فقط بالبنية المطلوبة، دون حقول إضافية.
-- استخدم بطاقتين واضحتين.
+- أعد JSON فقط.
+- استخدم بطاقة واحدة أو بطاقتين.
 - narration يجب أن يطابق text حرفيًا.
 - tone يجب أن يكون idea أو detail أو example أو formula.
 
@@ -545,11 +526,6 @@ export async function reexplainLessonPoint(
       "text": "الشرح الجديد",
       "narration": "النص نفسه حرفيًا",
       "tone": "idea"
-    },
-    {
-      "text": "مثال جديد",
-      "narration": "النص نفسه حرفيًا",
-      "tone": "example"
     }
   ],
   "diagram": {
