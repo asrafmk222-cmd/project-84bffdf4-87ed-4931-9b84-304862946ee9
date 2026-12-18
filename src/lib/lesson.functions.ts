@@ -98,47 +98,59 @@ function getAnalysisErrorMessage(error: unknown): string {
   }
 
   if (error.name === "TimeoutError" || error.name === "AbortError") {
-    return "استغرق تحليل الدرس وقتًا طويلًا. قد يكون الدرس طويلًا أو الخدمة بطيئة. حاول مجددًا.";
+    return "استغرق تحليل الدرس وقتًا طويلًا. حاول مجددًا.";
   }
 
   if (error.name === "SyntaxError") {
-    return "وصلت استجابة غير مكتملة من الذكاء الاصطناعي. قد يكون الشرح أطول من الحد المسموح. سنعالج ذلك في تطوير تحليل الدروس الطويلة.";
+    return "وصلت استجابة غير مكتملة من الذكاء الاصطناعي. حاول مجددًا.";
   }
 
   if (error.name === "ZodError") {
-    return "أنتج الذكاء الاصطناعي شرحًا لا يطابق بنية السبورة المطلوبة. تعذّر اعتماد النتيجة.";
+    return "وصل شرح لا يطابق بنية السبورة المطلوبة. تعذّر اعتماد النتيجة.";
   }
 
-  if (error.message.includes("GROQ_API_KEY is missing")) {
+  const message = error.message;
+
+  if (message.includes("GROQ_API_KEY is missing")) {
     return "مفتاح خدمة الذكاء الاصطناعي غير مضبوط على الخادم.";
   }
 
-  if (error.message.includes("Groq request failed: 429")) {
-    return "خدمة الذكاء الاصطناعي وصلت إلى حد الاستخدام المؤقت. انتظر قليلًا ثم حاول مجددًا.";
+  if (
+    message.includes("مفتاح Groq") ||
+    message.includes("401") ||
+    message.includes("403")
+  ) {
+    return "هناك مشكلة في صلاحية الاتصال بخدمة الذكاء الاصطناعي. راجع إعدادات المفتاح.";
   }
 
-  if (error.message.includes("Groq request failed: 401") ||
-      error.message.includes("Groq request failed: 403")) {
-    return "هناك مشكلة في صلاحية الاتصال بخدمة الذكاء الاصطناعي. راجع إعدادات الخدمة.";
+  if (
+    message.includes("حد الاستخدام") ||
+    message.includes("429") ||
+    message.includes("Rate limit")
+  ) {
+    return "وصلت خدمة الذكاء الاصطناعي إلى حد الاستخدام المؤقت. حاول مجددًا بعد قليل.";
   }
 
-  if (error.message.includes("Groq request failed: 413")) {
-    return "حجم طلب تحليل الدرس أكبر مما تقبله الخدمة.";
+  if (
+    message.includes("حجم الطلب") ||
+    message.includes("413") ||
+    message.includes("أطول من الحد المسموح")
+  ) {
+    return "حجم الدرس أو الطلب أكبر من الحد المسموح. قسّم الدرس إلى أجزاء أصغر.";
   }
 
-  if (error.message.includes("Groq request failed: 400")) {
-    return "رفضت خدمة الذكاء الاصطناعي طلب التحليل. قد تكون هناك مشكلة في إعدادات النموذج أو حجم الطلب.";
+  if (message.includes("400")) {
+    return "رفضت خدمة الذكاء الاصطناعي طلب التحليل. راجع إعدادات النموذج.";
   }
 
-  if (error.message.includes("وصل التطبيق إلى حد الاستخدام المؤقت")) {
-    return error.message;
+  if (
+    message.includes("الاتصال بنماذج الذكاء الاصطناعي") ||
+    message.includes("الاتصال بخدمة")
+  ) {
+    return "تعذّر الاتصال بخدمة الذكاء الاصطناعي حاليًا. حاول مجددًا.";
   }
 
-  if (error.message.includes("الخدمة مشغولة حاليًا")) {
-    return error.message;
-  }
-
-  return "تعذّر تحليل الدرس بسبب مشكلة في خدمة الذكاء الاصطناعي. راجع سجل الخادم لمعرفة التفاصيل.";
+  return message;
 }
 
 export const analyzeLessonText = createServerFn({ method: "POST" })
