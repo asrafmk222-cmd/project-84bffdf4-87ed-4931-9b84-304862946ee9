@@ -36,7 +36,10 @@ export const lessonSchema = z
         z
           .object({
             title: z.string().min(2).max(80),
-            cues: z.array(cueSchema).min(2).max(4),
+
+            // نقبل بطاقة واحدة أو أكثر في كل مجموعة.
+            cues: z.array(cueSchema).min(1).max(4),
+
             diagram: diagramSchema,
           })
           .strict(),
@@ -61,6 +64,7 @@ export function getNextPosition(
   position: LessonPosition,
 ): LessonPosition | null {
   const point = lesson.points[position.pointIndex];
+
   if (!point) return null;
 
   if (position.cueIndex + 1 < point.cues.length) {
