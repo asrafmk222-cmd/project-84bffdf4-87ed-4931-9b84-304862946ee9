@@ -1,9 +1,9 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  BookOpen, CalendarDays, Clock3, Plus, Trash2,
+  BookOpen, Clock3, Plus, Trash2,
   CheckCircle2, Target, RefreshCw, ChevronDown,
-  ChevronUp, Pencil, NotebookPen, BookMarked
+  ChevronUp, NotebookPen
 } from "lucide-react";
 
 type Subject = {
@@ -71,6 +71,7 @@ function priority(subject: Subject) {
 
 function makePlan(subjects: Subject[], dailyHours: number): DayPlan[] {
   const today = getToday();
+
   const validSubjects = subjects.filter(
     s => s.examDate && daysBetween(s.examDate) >= 0 && s.totalLessons > 0
   );
@@ -83,6 +84,7 @@ function makePlan(subjects: Subject[], dailyHours: number): DayPlan[] {
   );
 
   const totalDays = Math.min(400, Math.max(1, daysBetween(latestDate) + 1));
+
   const result: DayPlan[] = Array.from({ length: totalDays }, (_, i) => ({
     date: addDays(today, i),
     tasks: [],
@@ -175,6 +177,7 @@ function makePlan(subjects: Subject[], dailyHours: number): DayPlan[] {
     }
 
     const examDay = result[examIndex];
+
     if (examDay) {
       examDay.tasks.push({
         id: q.subject.id + "-exam",
@@ -199,6 +202,7 @@ export function StudyPlanner() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
+
       if (saved) {
         const data = JSON.parse(saved);
 
@@ -215,7 +219,12 @@ export function StudyPlanner() {
           );
         } else {
           if (Array.isArray(data.subjects)) setSubjects(data.subjects);
-          if (Number.isFinite(data.dailyHours) && data.dailyHours >= 1 && data.dailyHours <= 12) {
+
+          if (
+            Number.isFinite(data.dailyHours) &&
+            data.dailyHours >= 1 &&
+            data.dailyHours <= 12
+          ) {
             setDailyHours(data.dailyHours);
           }
         }
@@ -223,6 +232,7 @@ export function StudyPlanner() {
     } catch (error) {
       console.error("تعذر تحميل الخطة:", error);
     }
+
     setLoaded(true);
   }, []);
 
@@ -233,6 +243,7 @@ export function StudyPlanner() {
 
   function addSubject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     if (!name.trim() || !examDate || newSubjectLessons < 1) return;
     if (daysBetween(examDate) < 0) return;
 
@@ -302,6 +313,7 @@ export function StudyPlanner() {
   const totalLessonsCount = subjects.reduce((sum, s) => sum + s.totalLessons, 0);
   const completedLessons = subjects.reduce((sum, s) => sum + s.completedLessons, 0);
   const remainingLessons = Math.max(0, totalLessonsCount - completedLessons);
+
   const progress = totalLessonsCount
     ? Math.round((completedLessons / totalLessonsCount) * 100)
     : 0;
@@ -339,16 +351,22 @@ export function StudyPlanner() {
         }}
       >
         <div className="absolute bottom-0 right-0 top-0 w-2 border-l border-[#d58d8d]/60 bg-[#f7f1e4]/50" />
+
         <div className="relative">
           <div className="flex items-center gap-3">
             <div className="flex size-12 items-center justify-center rounded-full border-2 border-[#78968b] text-[#477e75]">
               <NotebookPen className="size-6" />
             </div>
+
             <div>
-              <p className="font-board text-xs text-[#8a8171]">دفتر التنظيم والمذاكرة</p>
+              <p className="font-board text-xs text-[#8a8171]">
+                دفتر التنظيم والمذاكرة
+              </p>
+
               <h1 className="font-board text-2xl font-bold text-[#344c65]">
                 خطتي الدراسية
               </h1>
+
               <p className="mt-1 text-sm text-[#65716d]">
                 خطة واضحة من اليوم حتى موعد الاختبار.
               </p>
@@ -359,15 +377,189 @@ export function StudyPlanner() {
             <span className="border-b border-dashed border-[#a8b7a8] px-2 py-1">
               {subjects.length} مواد
             </span>
+
             <span className="border-b border-dashed border-[#a8b7a8] px-2 py-1">
               {remainingLessons} درس متبقٍ
             </span>
+
             <span className="border-b border-dashed border-[#a8b7a8] px-2 py-1">
               {progress}% إنجاز
             </span>
           </div>
         </div>
       </header>
+
+      {/* جدول الخطة الدراسية في بداية الصفحة */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-board text-xl font-bold text-[#344c65]">
+              جدول المذاكرة حتى الاختبارات
+            </h2>
+
+            <p className="mt-1 font-board text-xs text-[#8a8171]">
+              من اليوم وحتى آخر اختبار، مع تخصيص وقت للمراجعة.
+            </p>
+          </div>
+
+          <span className="flex items-center gap-1 border border-[#a8b7a8] bg-[#eaf1e9] px-3 py-2 font-board text-xs font-semibold text-[#477e75]">
+            <RefreshCw className="size-3" />
+            {scheduledCount} مهمة
+          </span>
+        </div>
+
+        <div
+          className="overflow-hidden border border-[#d8cdb5] bg-[#fffdf5] p-3 shadow-sm sm:p-4"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(to bottom, transparent 0px, transparent 35px, rgba(116,151,177,0.17) 36px)",
+          }}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2 font-board text-sm text-[#476b68]">
+            <span className="flex items-center gap-2 font-semibold">
+              <Clock3 className="size-4" />
+              وقت المذاكرة اليومي
+            </span>
+
+            <strong>{dailyHours} ساعة</strong>
+          </div>
+
+          <input
+            type="range"
+            min={1}
+            max={12}
+            step={0.5}
+            value={dailyHours}
+            onChange={event => setDailyHours(Number(event.target.value))}
+            className="w-full accent-[#477e75]"
+          />
+
+          <div className="mt-1 flex justify-between font-board text-xs text-[#8a8171]">
+            <span>ساعة</span>
+            <span>12 ساعة</span>
+          </div>
+
+          <p className="mt-2 font-board text-xs text-[#8a8171]">
+            كل حصة مذاكرة محسوبة بـ45 دقيقة.
+          </p>
+
+          {incompleteSubjects.length > 0 && (
+            <p className="mt-3 border border-[#c29c79] bg-[#f7eee2] p-2 font-board text-xs leading-6 text-[#805d3d]">
+              أكملي موعد الاختبار وعدد الدروس للمواد القديمة حتى تدخل في الجدول.
+            </p>
+          )}
+
+          {plan.length === 0 ? (
+            <div className="py-8 text-center font-board text-sm text-[#8a8171]">
+              أضيفي مادة وحددي موعد اختبارها، وسيظهر جدولك هنا.
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[650px] border-collapse font-board text-right text-xs sm:text-sm">
+                <thead>
+                  <tr className="text-[#344c65]">
+                    <th className="border border-dashed border-[#b9ad96] bg-[#f5f0e4] p-3">
+                      اليوم والتاريخ
+                    </th>
+
+                    <th className="border border-dashed border-[#b9ad96] bg-[#f5f0e4] p-3">
+                      المادة
+                    </th>
+
+                    <th className="border border-dashed border-[#b9ad96] bg-[#f5f0e4] p-3">
+                      الدروس
+                    </th>
+
+                    <th className="border border-dashed border-[#b9ad96] bg-[#f5f0e4] p-3">
+                      المراجعة
+                    </th>
+
+                    <th className="border border-dashed border-[#b9ad96] bg-[#f5f0e4] p-3">
+                      المهام والاختبارات
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {plan.map((day, index) => {
+                    const lessons = day.tasks.filter(task => task.type === "lesson");
+                    const reviews = day.tasks.filter(task => task.type === "review");
+                    const exams = day.tasks.filter(task => task.type === "exam");
+
+                    return (
+                      <tr key={day.date} className="text-[#46534e]">
+                        <td className="border border-dashed border-[#c8bba2] p-3 align-top font-semibold text-[#344c65]">
+                          <div>
+                            {index === 0
+                              ? "اليوم"
+                              : index === 1
+                                ? "غدًا"
+                                : formatDay(day.date)}
+                          </div>
+
+                          <div className="mt-1 text-[10px] font-normal text-[#8a8171]">
+                            {day.date}
+                          </div>
+                        </td>
+
+                        <td className="border border-dashed border-[#c8bba2] p-3 align-top">
+                          {[...new Set(day.tasks.map(task => task.name))].join("، ") || "—"}
+                        </td>
+
+                        <td className="border border-dashed border-[#c8bba2] p-3 align-top">
+                          {lessons.length > 0 ? (
+                            <div className="space-y-2">
+                              {lessons.map((task, i) => (
+                                <p key={`${task.id}-${i}`}>
+                                  {task.name}: الدرس {task.lessonNumber}
+                                </p>
+                              ))}
+                            </div>
+                          ) : "—"}
+                        </td>
+
+                        <td className="border border-dashed border-[#c8bba2] p-3 align-top text-[#956d3d]">
+                          {reviews.length > 0 ? (
+                            <div className="space-y-2">
+                              {reviews.map(task => (
+                                <p key={task.id}>
+                                  مراجعة {task.name}
+                                </p>
+                              ))}
+                            </div>
+                          ) : "—"}
+                        </td>
+
+                        <td className="border border-dashed border-[#c8bba2] p-3 align-top">
+                          {exams.length > 0 ? (
+                            <div className="space-y-2 font-bold text-[#34536b]">
+                              {exams.map(task => (
+                                <p key={task.id}>
+                                  اختبار {task.name}
+                                </p>
+                              ))}
+                            </div>
+                          ) : day.tasks.length === 0 ? (
+                            <span className="text-[#8a8171]">
+                              وقت احتياطي
+                            </span>
+                          ) : (
+                            "مذاكرة"
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <p className="mt-3 text-center font-board text-[10px] text-[#8a8171]">
+            يمكنك تمرير الجدول أفقيًا لرؤية جميع الأعمدة.
+          </p>
+        </div>
+      </section>
 
       {/* التقدم */}
       <section
@@ -382,6 +574,7 @@ export function StudyPlanner() {
             <Target className="size-5" />
             تقدمي في الدراسة
           </div>
+
           <span className="font-bold text-[#477e75]">
             {completedLessons} / {totalLessonsCount}
           </span>
@@ -410,15 +603,20 @@ export function StudyPlanner() {
             <Plus className="size-5" />
             إضافة مادة جديدة
           </span>
+
           {showAddForm ? <ChevronUp /> : <ChevronDown />}
         </button>
 
         {showAddForm && (
-          <form onSubmit={addSubject} className="space-y-4 border-t border-dashed border-[#c8bba2] p-4">
+          <form
+            onSubmit={addSubject}
+            className="space-y-4 border-t border-dashed border-[#c8bba2] p-4"
+          >
             <div>
               <label className="mb-2 block font-board text-sm font-semibold text-[#476b68]">
                 اسم المادة
               </label>
+
               <input
                 value={name}
                 onChange={event => setName(event.target.value)}
@@ -433,6 +631,7 @@ export function StudyPlanner() {
                 <label className="mb-2 block font-board text-sm font-semibold text-[#476b68]">
                   موعد الاختبار
                 </label>
+
                 <input
                   type="date"
                   min={getToday()}
@@ -447,6 +646,7 @@ export function StudyPlanner() {
                 <label className="mb-2 block font-board text-sm font-semibold text-[#476b68]">
                   عدد الدروس
                 </label>
+
                 <input
                   type="number"
                   min={1}
@@ -474,27 +674,39 @@ export function StudyPlanner() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-board text-xl font-bold text-[#344c65]">موادي الدراسية</h2>
+            <h2 className="font-board text-xl font-bold text-[#344c65]">
+              موادي الدراسية
+            </h2>
+
             <p className="mt-1 font-board text-xs text-[#8a8171]">
               تابعي تقدمك وموعد اختبار كل مادة.
             </p>
           </div>
-          <span className="font-board text-xs text-[#8a8171]">{subjects.length} مواد</span>
+
+          <span className="font-board text-xs text-[#8a8171]">
+            {subjects.length} مواد
+          </span>
         </div>
 
         {subjects.length === 0 ? (
           <div className="border border-dashed border-[#c8bba2] bg-[#fffdf5] p-7 text-center font-board">
             <BookOpen className="mx-auto mb-2 size-8 text-[#78968b]" />
-            <p className="font-semibold text-[#476b68]">دفترك ما زال فارغًا</p>
-            <p className="mt-1 text-xs text-[#8a8171]">أضيفي أول مادة لتكوين خطتك.</p>
+            <p className="font-semibold text-[#476b68]">
+              دفترك ما زال فارغًا
+            </p>
+            <p className="mt-1 text-xs text-[#8a8171]">
+              أضيفي أول مادة لتكوين خطتك.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {sortedSubjects.map((subject, index) => {
               const left = Math.max(0, subject.totalLessons - subject.completedLessons);
+
               const subjectProgress = subject.totalLessons
                 ? Math.round((subject.completedLessons / subject.totalLessons) * 100)
                 : 0;
+
               const days = daysBetween(subject.examDate);
               const needsSetup = !subject.examDate || subject.totalLessons < 1;
 
@@ -512,10 +724,12 @@ export function StudyPlanner() {
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#78968b] font-board font-bold text-[#477e75]">
                         {index + 1}
                       </div>
+
                       <div className="min-w-0">
                         <h3 className="truncate font-board font-bold text-[#344c65]">
                           {subject.name}
                         </h3>
+
                         <p className="mt-1 font-board text-xs text-[#8a8171]">
                           {needsSetup
                             ? "أكملي بيانات المادة"
@@ -540,23 +754,34 @@ export function StudyPlanner() {
 
                   {needsSetup ? (
                     <div className="mt-4 space-y-3">
-                      <label className="block font-board text-xs">موعد الاختبار</label>
+                      <label className="block font-board text-xs">
+                        موعد الاختبار
+                      </label>
+
                       <input
                         type="date"
                         min={getToday()}
                         value={subject.examDate}
-                        onChange={event => updateSubject(subject.id, { examDate: event.target.value })}
+                        onChange={event =>
+                          updateSubject(subject.id, { examDate: event.target.value })
+                        }
                         className="w-full border border-[#c8bba2] bg-[#fffef9] p-2 text-sm"
                       />
-                      <label className="block font-board text-xs">عدد الدروس</label>
+
+                      <label className="block font-board text-xs">
+                        عدد الدروس
+                      </label>
+
                       <input
                         type="number"
                         min={1}
                         max={300}
                         value={subject.totalLessons || ""}
-                        onChange={event => updateSubject(subject.id, {
-                          totalLessons: Math.max(0, Number(event.target.value)),
-                        })}
+                        onChange={event =>
+                          updateSubject(subject.id, {
+                            totalLessons: Math.max(0, Number(event.target.value)),
+                          })
+                        }
                         placeholder="عدد الدروس"
                         className="w-full border border-[#c8bba2] bg-[#fffef9] p-2 text-sm"
                       />
@@ -567,18 +792,24 @@ export function StudyPlanner() {
                         <span className="text-[#8a8171]">
                           {subject.completedLessons} من {subject.totalLessons} درس
                         </span>
-                        <span className="font-bold text-[#477e75]">{subjectProgress}%</span>
+
+                        <span className="font-bold text-[#477e75]">
+                          {subjectProgress}%
+                        </span>
                       </div>
+
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#eee8d9]">
                         <div
                           className="h-full rounded-full bg-[#668f82]"
                           style={{ width: `${subjectProgress}%` }}
                         />
                       </div>
+
                       <div className="mt-3 flex items-center justify-between gap-2">
                         <span className="font-board text-xs text-[#8a8171]">
                           {left > 0 ? `${left} درس متبقٍ` : "اكتملت المادة"}
                         </span>
+
                         <div className="flex items-center gap-2">
                           {subject.completedLessons > 0 && (
                             <button
@@ -589,6 +820,7 @@ export function StudyPlanner() {
                               تراجع
                             </button>
                           )}
+
                           {left > 0 && (
                             <button
                               type="button"
@@ -603,163 +835,6 @@ export function StudyPlanner() {
                       </div>
                     </>
                   )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* الخطة اليومية حتى الاختبار */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-board text-xl font-bold text-[#344c65]">
-              خطتي يومًا بيوم
-            </h2>
-            <p className="mt-1 font-board text-xs text-[#8a8171]">
-              من اليوم وحتى آخر اختبار، مع تخصيص وقت للمراجعة.
-            </p>
-          </div>
-          <span className="flex items-center gap-1 border border-[#a8b7a8] bg-[#eaf1e9] px-3 py-2 font-board text-xs font-semibold text-[#477e75]">
-            <RefreshCw className="size-3" />
-            {scheduledCount} مهمة
-          </span>
-        </div>
-
-        <div
-          className="border border-[#d8cdb5] bg-[#fffdf5] p-4 shadow-sm"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(to bottom, transparent 0px, transparent 39px, rgba(116,151,177,0.15) 40px)",
-          }}
-        >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 font-board text-sm font-semibold text-[#476b68]">
-              <Clock3 className="size-4" />
-              وقت المذاكرة اليومي
-            </span>
-            <strong className="font-board text-[#477e75]">{dailyHours} ساعة</strong>
-          </div>
-
-          <input
-            type="range"
-            min={1}
-            max={12}
-            step={0.5}
-            value={dailyHours}
-            onChange={event => setDailyHours(Number(event.target.value))}
-            className="w-full accent-[#477e75]"
-          />
-          <div className="mt-1 flex justify-between font-board text-xs text-[#8a8171]">
-            <span>ساعة</span>
-            <span>12 ساعة</span>
-          </div>
-          <p className="mt-2 font-board text-xs text-[#8a8171]">
-            كل حصة مذاكرة محسوبة بـ45 دقيقة.
-          </p>
-        </div>
-
-        {incompleteSubjects.length > 0 && (
-          <p className="border border-[#c29c79] bg-[#f7eee2] p-3 font-board text-xs leading-6 text-[#805d3d]">
-            أكملي موعد الاختبار وعدد الدروس للمواد القديمة حتى تدخل في الخطة.
-          </p>
-        )}
-
-        {plan.length === 0 ? (
-          <div className="border border-dashed border-[#c8bba2] bg-[#fffdf5] p-6 text-center font-board text-sm text-[#8a8171]">
-            أضيفي مادة وحددي موعد اختبارها، وسنرتب أيامك حتى موعد الاختبار.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {plan.map((day, index) => {
-              const isToday = index === 0;
-              const isTomorrow = index === 1;
-              const lessons = day.tasks.filter(task => task.type === "lesson");
-              const reviews = day.tasks.filter(task => task.type === "review");
-              const exams = day.tasks.filter(task => task.type === "exam");
-
-              return (
-                <article
-                  key={day.date}
-                  className="relative overflow-hidden border border-[#d8cdb5] bg-[#fffdf5] shadow-sm"
-                  style={{
-                    backgroundImage:
-                      "repeating-linear-gradient(to bottom, transparent 0px, transparent 39px, rgba(116,151,177,0.15) 40px)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#c8bba2] px-4 py-3">
-                    <div>
-                      <h3 className="font-board font-bold text-[#344c65]">
-                        {isToday ? "اليوم" : isTomorrow ? "غدًا" : formatDay(day.date)}
-                      </h3>
-                      <p className="mt-1 font-board text-xs text-[#8a8171]">
-                        {day.date}
-                      </p>
-                    </div>
-                    <span className="font-board text-xs text-[#8a8171]">
-                      {day.tasks.length} مهام
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 p-3">
-                    {lessons.map((task, taskIndex) => (
-                      <div
-                        key={`${task.id}-${taskIndex}`}
-                        className="flex items-center gap-3 border-r-[3px] border-[#668f82] bg-[#eaf1e9]/80 p-3"
-                      >
-                        <BookOpen className="size-4 shrink-0 text-[#477e75]" />
-                        <div className="min-w-0">
-                          <p className="font-board text-sm font-bold text-[#344c65]">
-                            مذاكرة: {task.name}
-                          </p>
-                          <p className="font-board text-xs text-[#65716d]">
-                            الدرس رقم {task.lessonNumber}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-
-                    {reviews.map(task => (
-                      <div
-                        key={task.id}
-                        className="flex items-center gap-3 border-r-[3px] border-[#b17a3e] bg-[#f7eee2]/80 p-3"
-                      >
-                        <BookMarked className="size-4 shrink-0 text-[#a97849]" />
-                        <div>
-                          <p className="font-board text-sm font-bold text-[#805d3d]">
-                            مراجعة: {task.name}
-                          </p>
-                          <p className="font-board text-xs text-[#8a8171]">
-                            مراجعة وتثبيت المعلومات وحل أسئلة.
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-
-                    {exams.map(task => (
-                      <div
-                        key={task.id}
-                        className="flex items-center gap-3 border-r-[3px] border-[#527b91] bg-[#e8f0f4]/90 p-3"
-                      >
-                        <Target className="size-4 shrink-0 text-[#527b91]" />
-                        <div>
-                          <p className="font-board text-sm font-bold text-[#34536b]">
-                            موعد الاختبار: {task.name}
-                          </p>
-                          <p className="font-board text-xs text-[#65716d]">
-                            اليوم المخصص للاختبار.
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-
-                    {day.tasks.length === 0 && (
-                      <p className="py-2 text-center font-board text-xs text-[#8a8171]">
-                        يوم احتياطي للراحة أو تعويض ما تأخر.
-                      </p>
-                    )}
-                  </div>
                 </article>
               );
             })}
