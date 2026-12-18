@@ -1,4 +1,3 @@
-
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import {
   lessonSchema,
@@ -17,6 +16,13 @@ function serviceError(error: unknown, fallback: string): Error {
       : fallback,
   );
 }
+
+const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+] as const;
+
+const MAX_COMPLETION_TOKENS = 2800;
 
 const lessonPrompt = `
 أنت معلم خصوصي ممتاز، تشرح لطالب مبتدئ بذكاء ووضوح وتدرج.
@@ -150,108 +156,171 @@ function normalizeLesson(parsed: any): Lesson {
   return lessonSchema.parse(parsed);
 }
 
-async function askGroq(content: string): Promise<Lesson> {
+/**
+ * يحدد ما إذا كان الخطأ يسمح بالانتقال إلى النموذج الاحتياطي.
+ */
+function shouldFallback(status: number): boolean {
+  return (
+    status === 408 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
+}
+
+/**
+ * يرسل الطلب إلى النماذج بالترتيب.
+ * يبدأ بـ GPT-OSS 120B ثم ينتقل إلى GPT-OSS 20B عند الحاجة.
+ */
+async function askGroq(
+  content: string,
+  systemPrompt: string,
+  temperature = 0.25,
+): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
 
   if (!apiKey) {
     throw new Error("GROQ_API_KEY is missing.");
   }
 
-  let response: Response | null = null;
+  const failures: string[] = [];
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    response = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(90000),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
+  for (const model of GROQ_MODELS) {
+    try {
+      console.log(`Trying Groq model: ${model}`);
+
+      const response = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          signal: AbortSignal.timeout(90000),
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              {
+                role: "system",
+                content: systemPrompt,
+              },
+              {
+                role: "user",
+                content,
+              },
+            ],
+            response_format: {
+              type: "json_object",
+            },
+            temperature,
+            reasoning_effort: "low",
+            reasoning_format: "hidden",
+            max_completion_tokens: MAX_COMPLETION_TOKENS,
+          }),
         },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
-          messages: [
-            { role: "system", content: lessonPrompt },
-            { role: "user", content },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0.25,
-          max_completion_tokens: 3800,
-        }),
-      },
-    );
+      );
 
-    if (response.ok) break;
+      if (!response.ok) {
+        const details = await response.text();
 
-    const details = await response.text();
+        console.error(
+          `Groq ${model} failed:`,
+          response.status,
+          details.slice(0, 1000),
+        );
 
-    console.error(
-      "Groq request failed:",
-      response.status,
-      details.slice(0, 1000),
-    );
+        if (!shouldFallback(response.status)) {
+          if (response.status === 413) {
+            throw new Error(
+              "حجم الطلب أكبر من الحد المسموح. يجب تقسيم النص إلى أجزاء أصغر.",
+            );
+          }
 
-    if (response.status === 413) {
-      throw new Error(
-        "حتى الجزء الواحد أكبر من الحد الذي تقبله الخدمة.",
+          if (response.status === 401 || response.status === 403) {
+            throw new Error(
+              "تعذّر التحقق من مفتاح Groq API. تحقق من إعداد المفتاح.",
+            );
+          }
+
+          throw new Error(
+            `تعذّر تنفيذ الطلب. رمز الخطأ: ${response.status}`,
+          );
+        }
+
+        failures.push(`${model}: HTTP ${response.status}`);
+        continue;
+      }
+
+      const result = (await response.json()) as {
+        choices?: Array<{
+          message?: {
+            content?: string | null;
+          };
+        }>;
+      };
+
+      const output = result.choices?.[0]?.message?.content;
+
+      if (!output) {
+        failures.push(`${model}: empty response`);
+        continue;
+      }
+
+      console.log(`Groq succeeded with model: ${model}`);
+
+      return output;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        !["TimeoutError", "AbortError", "TypeError"].includes(error.name)
+      ) {
+        throw error;
+      }
+
+      console.error(`Groq ${model} connection error:`, error);
+
+      failures.push(
+        `${model}: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
       );
     }
-
-    if (response.status !== 429) {
-      throw new Error(`Groq request failed: ${response.status}`);
-    }
-
-    if (attempt === 2) {
-      throw new Error(
-        "وصل التطبيق إلى حد الاستخدام المؤقت. انتظر قليلًا ثم أعد المحاولة.",
-      );
-    }
-
-    const retryMatch = details.match(/try again in ([0-9.]+)s/i);
-    const retryAfterHeader = Number(response.headers.get("retry-after"));
-    const providerWait = retryMatch ? Number(retryMatch[1]) : 0;
-
-    const waitSeconds =
-      Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
-        ? retryAfterHeader
-        : providerWait > 0
-          ? providerWait
-          : 5;
-
-    if (waitSeconds > 60) {
-      throw new Error(
-        "الخدمة مشغولة حاليًا. انتظر دقيقة ثم أعد المحاولة.",
-      );
-    }
-
-    await new Promise((resolve) =>
-      setTimeout(
-        resolve,
-        Math.max(2000, Math.ceil(waitSeconds * 1000) + 1000),
-      ),
-    );
   }
 
-  if (!response?.ok) {
-    throw new Error("تعذّر إكمال تحليل الدرس.");
-  }
+  console.error("All Groq models failed:", failures);
 
-  const result = (await response.json()) as {
-    choices?: Array<{
-      message?: { content?: string | null };
-    }>;
-  };
-
-  const output = result.choices?.[0]?.message?.content;
-
-  if (!output) {
-    throw new Error("Groq returned an empty response.");
-  }
-
-  return normalizeLesson(JSON.parse(output));
+  throw new Error(
+    "تعذّر الاتصال بنماذج الذكاء الاصطناعي حاليًا. حاول مجددًا بعد قليل.",
+  );
 }
 
+/**
+ * تحليل جزء من الدرس.
+ */
+async function analyzeLessonChunk(content: string): Promise<Lesson> {
+  const output = await askGroq(
+    content,
+    lessonPrompt,
+    0.25,
+  );
+
+  try {
+    return normalizeLesson(JSON.parse(output));
+  } catch (error) {
+    console.error("Lesson JSON validation failed:", error);
+
+    throw new Error(
+      "وصل رد غير مكتمل أو غير صالح من نموذج الذكاء الاصطناعي.",
+    );
+  }
+}
+
+/**
+ * تحليل الدرس كاملًا مع تقسيم النص الطويل.
+ */
 export async function explainLessonText(text: string): Promise<Lesson> {
   try {
     const cleanedText = text.trim();
@@ -280,7 +349,7 @@ export async function explainLessonText(text: string): Promise<Lesson> {
         `Analyzing lesson chunk ${index + 1} of ${chunks.length}`,
       );
 
-      const chunkLesson = await askGroq(
+      const chunkLesson = await analyzeLessonChunk(
         `هذا نص الدرس المطلوب شرحه:\n\n${chunks[index]}`,
       );
 
@@ -314,6 +383,9 @@ export async function explainLessonText(text: string): Promise<Lesson> {
   }
 }
 
+/**
+ * تحويل الصوت الخام PCM إلى WAV.
+ */
 function pcmToWav(
   bytes: Uint8Array,
   sampleRate: number,
@@ -343,9 +415,14 @@ function pcmToWav(
   view.setUint32(40, bytes.length, true);
 
   wav.set(bytes, 44);
+
   return wav;
 }
 
+/**
+ * توليد الصوت العربي.
+ * أبقينا إعدادات الصوت كما كانت دون تغيير.
+ */
 export async function synthesizeArabic(text: string) {
   try {
     const audio = await generateSpeech({
@@ -391,12 +468,14 @@ export async function synthesizeArabic(text: string) {
     };
   } catch (error) {
     console.error("Arabic narration failed:", error);
+
     throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
 
 /**
  * يعيد شرح نقطة واحدة بأسلوب مختلف.
+ * يستخدم نظام التبديل نفسه بين النموذجين.
  */
 export async function reexplainLessonPoint(
   pointJson: string,
@@ -405,28 +484,9 @@ export async function reexplainLessonPoint(
     const pointSchema = lessonSchema.shape.points.element;
     const originalPoint = pointSchema.parse(JSON.parse(pointJson));
 
-    const apiKey = process.env.GROQ_API_KEY;
-
-    if (!apiKey) {
-      throw new Error("GROQ_API_KEY is missing.");
-    }
-
-    const response = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(60000),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
-          messages: [
-            {
-              role: "system",
-              content: `
+    const reexplainPrompt = `
 أنت معلم خصوصي ممتاز. الطالب لم يفهم الشرح السابق.
+
 أعد شرح الفكرة نفسها بطريقة مختلفة فعلًا:
 - ابدأ من أبسط أساس تحتاجه الفكرة.
 - استخدم تشبيهًا أو موقفًا حياتيًا عند الحاجة.
@@ -461,45 +521,14 @@ export async function reexplainLessonPoint(
     "rows": []
   }
 }
-`,
-            },
-            {
-              role: "user",
-              content:
-                "أعد شرح هذه النقطة بطريقة تعليمية مختلفة:\n\n" +
-                JSON.stringify(originalPoint),
-            },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0.65,
-          max_completion_tokens: 1800,
-        }),
-      },
+`;
+
+    const output = await askGroq(
+      "أعد شرح هذه النقطة بطريقة تعليمية مختلفة:\n\n" +
+        JSON.stringify(originalPoint),
+      reexplainPrompt,
+      0.65,
     );
-
-    if (!response.ok) {
-      const details = await response.text();
-
-      console.error(
-        "Point re-explanation failed:",
-        response.status,
-        details.slice(0, 1000),
-      );
-
-      throw new Error("تعذّرت إعادة شرح النقطة.");
-    }
-
-    const result = (await response.json()) as {
-      choices?: Array<{
-        message?: { content?: string | null };
-      }>;
-    };
-
-    const output = result.choices?.[0]?.message?.content;
-
-    if (!output) {
-      throw new Error("لم يصل شرح جديد من الذكاء الاصطناعي.");
-    }
 
     const parsed = JSON.parse(output);
 
@@ -560,4 +589,4 @@ export async function reexplainLessonPoint(
         : "تعذّرت إعادة شرح النقطة.",
     );
   }
-}
+      }
