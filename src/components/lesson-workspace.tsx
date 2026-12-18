@@ -6,6 +6,8 @@ import {
   Pause,
   Play,
   Volume2,
+  ChevronRight,
+  ChevronLeft,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -15,6 +17,7 @@ import {
 } from "@/lib/lesson.functions";
 import {
   getLessonProgress,
+  lessonSchema,
   type Lesson,
 } from "@/lib/lesson";
 import { Whiteboard } from "./whiteboard";
@@ -22,10 +25,19 @@ import { Whiteboard } from "./whiteboard";
 type Playback = "idle" | "loading" | "playing" | "paused" | "ended";
 type StartAt = (pointIndex: number, cueIndex: number) => Promise<void>;
 
+const STORAGE_KEY = "smart-whiteboard-saved-lesson-v1";
+
+interface SavedLesson {
+  lesson: Lesson;
+  pointIndex: number;
+  cueIndex: number;
+}
+
 export function LessonWorkspace() {
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const requestVersionRef = useRef(0);
   const startAtRef = useRef<StartAt>(async () => {});
+  const restoredRef = useRef(false);
 
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [lessonText, setLessonText] = useState("");
@@ -36,9 +48,69 @@ export function LessonWorkspace() {
   const [playerError, setPlayerError] = useState("");
   const [pointComplete, setPointComplete] = useState(false);
   const [pendingStart, setPendingStart] = useState(false);
+  const [wasRestored, setWasRestored] = useState(false);
 
   const analyze = useServerFn(analyzeLessonText);
   const reexplain = useServerFn(reexplainPoint);
+
+  // استعادة آخر درس وموضع التوقف عند فتح التطبيق.
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+
+      const parsed = JSON.parse(saved) as SavedLesson;
+      const validation = lessonSchema.safeParse(parsed.lesson);
+
+      if (!validation.success) {
+        localStorage.removeItem(STORAGE_KEY);
+        return;
+      }
+
+      const restoredLesson = validation.data;
+      const safePointIndex = Math.min(
+        Math.max(0, parsed.pointIndex || 0),
+        restoredLesson.points.length - 1,
+      );
+
+      const safeCueIndex = Math.min(
+        Math.max(0, parsed.cueIndex || 0),
+        restoredLesson.points[safePointIndex].cues.length - 1,
+      );
+
+      setLesson(restoredLesson);
+      setPointIndex(safePointIndex);
+      setCueIndex(safeCueIndex);
+      setCueProgress(0);
+      setPlayback("paused");
+      setPointComplete(false);
+      setWasRestored(true);
+      setPlayerError("استعدنا درسك وموضع توقفك. اضغط استئناف القراءة لمتابعة الشرح.");
+    } catch (error) {
+      console.error("Could not restore saved lesson:", error);
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  }, []);
+
+  // حفظ الدرس وموضعه تلقائيًا بعد كل تغيير.
+  useEffect(() => {
+    if (!restoredRef.current || !lesson) return;
+
+    try {
+      const saved: SavedLesson = {
+        lesson,
+        pointIndex,
+        cueIndex,
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch (error) {
+      console.error("Could not save lesson:", error);
+    }
+  }, [lesson, pointIndex, cueIndex]);
 
   const analysis = useMutation({
     mutationFn: async (text: string) => {
@@ -57,7 +129,21 @@ export function LessonWorkspace() {
       setPlayback("idle");
       setPointComplete(false);
       setPendingStart(false);
+      setWasRestored(false);
       setPlayerError("");
+
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            lesson: result,
+            pointIndex: 0,
+            cueIndex: 0,
+          }),
+        );
+      } catch (error) {
+        console.error("Could not save new lesson:", error);
+      }
     },
   });
 
@@ -123,6 +209,7 @@ export function LessonWorkspace() {
       setPlayback("loading");
       setPointComplete(false);
       setPlayerError("");
+      setWasRestored(false);
 
       if (!("speechSynthesis" in window)) {
         setPlayback("paused");
@@ -169,11 +256,9 @@ export function LessonWorkspace() {
 
         setCueProgress(1);
 
-        // أكمل بطاقات النقطة نفسها فقط.
         if (targetCue + 1 < lesson.points[targetPoint].cues.length) {
           void startAtRef.current(targetPoint, targetCue + 1);
         } else {
-          // انتهت النقطة: انتظر قرار الطالب.
           setPlayback("ended");
           setPointComplete(true);
         }
@@ -202,7 +287,6 @@ export function LessonWorkspace() {
     startAtRef.current = startAt;
   }, [startAt]);
 
-  // تشغيل الشرح الجديد بعد تحديث النقطة في الدرس.
   useEffect(() => {
     if (!pendingStart || !lesson) return;
 
@@ -215,7 +299,7 @@ export function LessonWorkspace() {
       requestVersionRef.current += 1;
       window.speechSynthesis?.cancel();
     };
-  }, [lesson]);
+  }, []);
 
   const togglePlayback = () => {
     if (!lesson) return;
@@ -233,33 +317,37 @@ export function LessonWorkspace() {
       return;
     }
 
-    if (playback === "paused" && utteranceRef.current) {
+    if (playback === "paused" && utteranceRef.current && !wasRestored) {
       window.speechSynthesis.resume();
       setPlayback("playing");
       setPlayerError("");
       return;
     }
 
-    if (playback === "ended") {
-      void startAt(pointIndex, 0);
-      return;
-    }
-
+    // بعد إغلاق المتصفح لا يمكن استكمال الصوت القديم؛ نعيد قراءة البطاقة الحالية.
     void startAt(pointIndex, cueIndex);
+  };
+
+  const goToPreviousPoint = () => {
+    if (!lesson || pointIndex <= 0) return;
+    void startAt(pointIndex - 1, 0);
+  };
+
+  const goToNextPoint = () => {
+    if (!lesson || pointIndex >= lesson.points.length - 1) return;
+    void startAt(pointIndex + 1, 0);
   };
 
   const understandPoint = () => {
     if (!lesson) return;
 
-    const nextPoint = pointIndex + 1;
-
-    if (nextPoint >= lesson.points.length) {
+    if (pointIndex + 1 >= lesson.points.length) {
       setPointComplete(false);
       setPlayerError("أحسنت! انتهى شرح الدرس كاملًا.");
       return;
     }
 
-    void startAt(nextPoint, 0);
+    void startAt(pointIndex + 1, 0);
   };
 
   const askForReexplanation = () => {
@@ -286,14 +374,34 @@ export function LessonWorkspace() {
     analysis.mutate(text);
   };
 
+  const startNewLesson = () => {
+    requestVersionRef.current += 1;
+    window.speechSynthesis.cancel();
+    setLesson(null);
+    setPlayerError("");
+    setPlayback("idle");
+    setPointComplete(false);
+    setPendingStart(false);
+    setWasRestored(false);
+    reexplanation.reset();
+
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (error) {
+      console.error("Could not clear saved lesson:", error);
+    }
+  };
+
   const playLabel =
     playback === "playing" || playback === "loading"
       ? "إيقاف"
-      : playback === "paused"
-        ? "استكمال"
-        : playback === "ended"
-          ? "إعادة تشغيل النقطة"
-          : "تشغيل";
+      : wasRestored
+        ? "استئناف القراءة"
+        : playback === "paused"
+          ? "استكمال"
+          : playback === "ended"
+            ? "إعادة تشغيل النقطة"
+            : "تشغيل";
 
   const lessonProgress = lesson
     ? getLessonProgress(lesson, { pointIndex, cueIndex })
@@ -314,16 +422,7 @@ export function LessonWorkspace() {
         {lesson && !analysis.isPending ? (
           <button
             type="button"
-            onClick={() => {
-              requestVersionRef.current += 1;
-              window.speechSynthesis.cancel();
-              setLesson(null);
-              setPlayerError("");
-              setPlayback("idle");
-              setPointComplete(false);
-              setPendingStart(false);
-              reexplanation.reset();
-            }}
+            onClick={startNewLesson}
             className="inline-flex min-h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             درس آخر
@@ -413,7 +512,17 @@ export function LessonWorkspace() {
 
         {lesson && !analysis.isPending ? (
           <div className="pt-4">
-            <div className="flex justify-center">
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={goToPreviousPoint}
+                disabled={pointIndex === 0 || reexplanation.isPending}
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-input bg-card px-5 text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="size-4" />
+                السابق
+              </button>
+
               <button
                 type="button"
                 onClick={togglePlayback}
@@ -426,6 +535,19 @@ export function LessonWorkspace() {
                   <Play className="size-4 fill-current" />
                 )}
                 {playLabel}
+              </button>
+
+              <button
+                type="button"
+                onClick={goToNextPoint}
+                disabled={
+                  pointIndex >= lesson.points.length - 1 ||
+                  reexplanation.isPending
+                }
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-input bg-card px-5 text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                التالي
+                <ChevronLeft className="size-4" />
               </button>
             </div>
 
