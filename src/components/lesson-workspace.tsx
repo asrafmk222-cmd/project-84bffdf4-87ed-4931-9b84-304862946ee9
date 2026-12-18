@@ -2,8 +2,6 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import {
-  ArrowLeft,
-  ArrowRight,
   LoaderCircle,
   Pause,
   Play,
@@ -11,10 +9,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { analyzeLessonText } from "@/lib/lesson.functions";
+import {
+  analyzeLessonText,
+  reexplainPoint,
+} from "@/lib/lesson.functions";
 import {
   getLessonProgress,
-  getNextPosition,
   type Lesson,
 } from "@/lib/lesson";
 import { Whiteboard } from "./whiteboard";
@@ -34,8 +34,11 @@ export function LessonWorkspace() {
   const [cueProgress, setCueProgress] = useState(0);
   const [playback, setPlayback] = useState<Playback>("idle");
   const [playerError, setPlayerError] = useState("");
+  const [pointComplete, setPointComplete] = useState(false);
+  const [pendingStart, setPendingStart] = useState(false);
 
   const analyze = useServerFn(analyzeLessonText);
+  const reexplain = useServerFn(reexplainPoint);
 
   const analysis = useMutation({
     mutationFn: async (text: string) => {
@@ -52,7 +55,53 @@ export function LessonWorkspace() {
       setCueIndex(0);
       setCueProgress(0);
       setPlayback("idle");
+      setPointComplete(false);
+      setPendingStart(false);
       setPlayerError("");
+    },
+  });
+
+  const reexplanation = useMutation({
+    mutationFn: async (point: Lesson["points"][number]) => {
+      const result = await reexplain({
+        data: { point: JSON.stringify(point) },
+      });
+
+      if ("error" in result) {
+        throw new Error(result.error);
+      }
+
+      return result;
+    },
+    onSuccess: (newPoint) => {
+      requestVersionRef.current += 1;
+      window.speechSynthesis.cancel();
+      utteranceRef.current = null;
+
+      setLesson((current) => {
+        if (!current) return current;
+
+        return {
+          ...current,
+          points: current.points.map((point, index) =>
+            index === pointIndex ? newPoint : point
+          ),
+        };
+      });
+
+      setCueIndex(0);
+      setCueProgress(0);
+      setPlayback("idle");
+      setPointComplete(false);
+      setPlayerError("");
+      setPendingStart(true);
+    },
+    onError: (error) => {
+      setPlayerError(
+        error instanceof Error
+          ? error.message
+          : "تعذّرت إعادة شرح النقطة. حاول مرة أخرى."
+      );
     },
   });
 
@@ -72,6 +121,7 @@ export function LessonWorkspace() {
       setCueIndex(targetCue);
       setCueProgress(0);
       setPlayback("loading");
+      setPointComplete(false);
       setPlayerError("");
 
       if (!("speechSynthesis" in window)) {
@@ -119,15 +169,13 @@ export function LessonWorkspace() {
 
         setCueProgress(1);
 
-        const next = getNextPosition(lesson, {
-          pointIndex: targetPoint,
-          cueIndex: targetCue,
-        });
-
-        if (next) {
-          void startAtRef.current(next.pointIndex, next.cueIndex);
+        // أكمل بطاقات النقطة نفسها فقط.
+        if (targetCue + 1 < lesson.points[targetPoint].cues.length) {
+          void startAtRef.current(targetPoint, targetCue + 1);
         } else {
+          // انتهت النقطة: انتظر قرار الطالب.
           setPlayback("ended");
+          setPointComplete(true);
         }
       };
 
@@ -153,6 +201,14 @@ export function LessonWorkspace() {
   useEffect(() => {
     startAtRef.current = startAt;
   }, [startAt]);
+
+  // تشغيل الشرح الجديد بعد تحديث النقطة في الدرس.
+  useEffect(() => {
+    if (!pendingStart || !lesson) return;
+
+    setPendingStart(false);
+    void startAtRef.current(pointIndex, 0);
+  }, [pendingStart, lesson, pointIndex]);
 
   useEffect(() => {
     return () => {
@@ -185,33 +241,32 @@ export function LessonWorkspace() {
     }
 
     if (playback === "ended") {
-      void startAt(0, 0);
+      void startAt(pointIndex, 0);
       return;
     }
 
     void startAt(pointIndex, cueIndex);
   };
 
-  const goToPoint = (nextPoint: number) => {
-    if (!lesson || !lesson.points[nextPoint]) return;
+  const understandPoint = () => {
+    if (!lesson) return;
 
-    const shouldContinue =
-      playback === "playing" || playback === "loading";
+    const nextPoint = pointIndex + 1;
 
-    requestVersionRef.current += 1;
-    window.speechSynthesis.cancel();
-    utteranceRef.current = null;
-
-    setPointIndex(nextPoint);
-    setCueIndex(0);
-    setCueProgress(0);
-    setPlayerError("");
-
-    if (shouldContinue) {
-      void startAt(nextPoint, 0);
-    } else {
-      setPlayback("idle");
+    if (nextPoint >= lesson.points.length) {
+      setPointComplete(false);
+      setPlayerError("أحسنت! انتهى شرح الدرس كاملًا.");
+      return;
     }
+
+    void startAt(nextPoint, 0);
+  };
+
+  const askForReexplanation = () => {
+    if (!lesson || reexplanation.isPending) return;
+
+    setPlayerError("");
+    reexplanation.mutate(lesson.points[pointIndex]);
   };
 
   const submitLesson = () => {
@@ -237,10 +292,8 @@ export function LessonWorkspace() {
       : playback === "paused"
         ? "استكمال"
         : playback === "ended"
-          ? "تشغيل من البداية"
+          ? "إعادة تشغيل النقطة"
           : "تشغيل";
-
-  const currentPoint = lesson?.points[pointIndex];
 
   const lessonProgress = lesson
     ? getLessonProgress(lesson, { pointIndex, cueIndex })
@@ -262,10 +315,14 @@ export function LessonWorkspace() {
           <button
             type="button"
             onClick={() => {
+              requestVersionRef.current += 1;
               window.speechSynthesis.cancel();
               setLesson(null);
               setPlayerError("");
               setPlayback("idle");
+              setPointComplete(false);
+              setPendingStart(false);
+              reexplanation.reset();
             }}
             className="inline-flex min-h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
@@ -356,31 +413,12 @@ export function LessonWorkspace() {
 
         {lesson && !analysis.isPending ? (
           <div className="pt-4">
-            <div
-              className="mb-3 flex items-center justify-between gap-3 text-xs text-muted-foreground"
-              aria-live="polite"
-            >
-              <span className="min-w-0 truncate">{currentPoint?.title}</span>
-              <span className="shrink-0">
-                النقطة {pointIndex + 1} من {lesson.points.length}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-[1fr_1.35fr_1fr] items-center gap-2 sm:mx-auto sm:flex sm:justify-center sm:gap-3">
-              <button
-                type="button"
-                onClick={() => goToPoint(pointIndex - 1)}
-                disabled={pointIndex === 0}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-35 sm:px-5"
-              >
-                <ArrowRight className="size-4" />
-                السابق
-              </button>
-
+            <div className="flex justify-center">
               <button
                 type="button"
                 onClick={togglePlayback}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-button sm:min-w-36 sm:px-7"
+                disabled={reexplanation.isPending}
+                className="inline-flex min-h-12 min-w-40 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-button disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {playback === "playing" || playback === "loading" ? (
                   <Pause className="size-4 fill-current" />
@@ -389,17 +427,44 @@ export function LessonWorkspace() {
                 )}
                 {playLabel}
               </button>
-
-              <button
-                type="button"
-                onClick={() => goToPoint(pointIndex + 1)}
-                disabled={pointIndex >= lesson.points.length - 1}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-input bg-card px-3 text-sm font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-35 sm:px-5"
-              >
-                التالي
-                <ArrowLeft className="size-4" />
-              </button>
             </div>
+
+            {pointComplete ? (
+              <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-board-border bg-card p-4 text-center">
+                <h2 className="text-lg font-semibold text-foreground">
+                  هل فهمت هذه النقطة؟
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  اختر ما يناسبك، وسنكمل التعلم بناءً على إجابتك.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={understandPoint}
+                    className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                  >
+                    فهمت النقطة
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={askForReexplanation}
+                    disabled={reexplanation.isPending}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-input bg-background px-4 text-sm font-semibold text-foreground disabled:opacity-50"
+                  >
+                    {reexplanation.isPending ? (
+                      <>
+                        <LoaderCircle className="size-4 animate-spin" />
+                        نجهّز شرحًا جديدًا…
+                      </>
+                    ) : (
+                      "لم أفهم، أعد الشرح"
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
