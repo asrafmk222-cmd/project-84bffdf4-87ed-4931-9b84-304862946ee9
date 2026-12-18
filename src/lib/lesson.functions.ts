@@ -92,23 +92,69 @@ async function generateVoiceTutAudio(text: string) {
   };
 }
 
+function getAnalysisErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return "حدث خطأ غير معروف أثناء تحليل الدرس.";
+  }
+
+  if (error.name === "TimeoutError" || error.name === "AbortError") {
+    return "استغرق تحليل الدرس وقتًا طويلًا. قد يكون الدرس طويلًا أو الخدمة بطيئة. حاول مجددًا.";
+  }
+
+  if (error.name === "SyntaxError") {
+    return "وصلت استجابة غير مكتملة من الذكاء الاصطناعي. قد يكون الشرح أطول من الحد المسموح. سنعالج ذلك في تطوير تحليل الدروس الطويلة.";
+  }
+
+  if (error.name === "ZodError") {
+    return "أنتج الذكاء الاصطناعي شرحًا لا يطابق بنية السبورة المطلوبة. تعذّر اعتماد النتيجة.";
+  }
+
+  if (error.message.includes("GROQ_API_KEY is missing")) {
+    return "مفتاح خدمة الذكاء الاصطناعي غير مضبوط على الخادم.";
+  }
+
+  if (error.message.includes("Groq request failed: 429")) {
+    return "خدمة الذكاء الاصطناعي وصلت إلى حد الاستخدام المؤقت. انتظر قليلًا ثم حاول مجددًا.";
+  }
+
+  if (error.message.includes("Groq request failed: 401") ||
+      error.message.includes("Groq request failed: 403")) {
+    return "هناك مشكلة في صلاحية الاتصال بخدمة الذكاء الاصطناعي. راجع إعدادات الخدمة.";
+  }
+
+  if (error.message.includes("Groq request failed: 413")) {
+    return "حجم طلب تحليل الدرس أكبر مما تقبله الخدمة.";
+  }
+
+  if (error.message.includes("Groq request failed: 400")) {
+    return "رفضت خدمة الذكاء الاصطناعي طلب التحليل. قد تكون هناك مشكلة في إعدادات النموذج أو حجم الطلب.";
+  }
+
+  if (error.message.includes("وصل التطبيق إلى حد الاستخدام المؤقت")) {
+    return error.message;
+  }
+
+  if (error.message.includes("الخدمة مشغولة حاليًا")) {
+    return error.message;
+  }
+
+  return "تعذّر تحليل الدرس بسبب مشكلة في خدمة الذكاء الاصطناعي. راجع سجل الخادم لمعرفة التفاصيل.";
+}
+
 export const analyzeLessonText = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({ text: z.string().min(40).max(30000) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const { explainLessonText, creditErrorMessage } = await import(
-      "./lesson.server"
-    );
+    const { explainLessonText } = await import("./lesson.server");
 
     try {
       return await explainLessonText(data.text);
     } catch (error) {
+      console.error("Lesson analysis action failed:", error);
+
       return {
-        error:
-          error instanceof Error && error.message === creditErrorMessage
-            ? creditErrorMessage
-            : "تعذّر تحليل الدرس. حاول مرة أخرى.",
+        error: getAnalysisErrorMessage(error),
       };
     }
   });
@@ -132,9 +178,6 @@ export const synthesizeNarration = createServerFn({ method: "POST" })
     }
   });
 
-/**
- * يطلب إعادة شرح نقطة واحدة بطريقة مختلفة.
- */
 export const reexplainPoint = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({
