@@ -42,7 +42,7 @@ export const lessonSchema = z
           .strict(),
       )
       .min(3)
-      .max(7),
+      .max(35),
   })
   .strict();
 
