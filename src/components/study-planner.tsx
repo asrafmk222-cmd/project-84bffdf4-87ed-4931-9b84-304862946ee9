@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   BookOpen,
@@ -20,12 +21,7 @@ type Subject = {
   completedLessons: number;
 };
 
-type PlannerData = {
-  subjects: Subject[];
-  dailyHours: number;
-};
-
-type Task = {
+type DayTask = {
   id: string;
   name: string;
   lessonNumber: number;
@@ -33,7 +29,7 @@ type Task = {
 
 type DayPlan = {
   date: string;
-  tasks: Task[];
+  tasks: DayTask[];
 };
 
 const STORAGE_KEY = "study-planner-data";
@@ -98,7 +94,7 @@ export function StudyPlanner() {
   const [dailyHours, setDailyHours] = useState(3);
   const [name, setName] = useState("");
   const [examDate, setExamDate] = useState("");
-  const [totalLessons, setTotalLessons] = useState(5);
+  const [newSubjectLessons, setNewSubjectLessons] = useState(5);
   const [loaded, setLoaded] = useState(false);
   const [showAddForm, setShowAddForm] = useState(true);
 
@@ -145,41 +141,37 @@ export function StudyPlanner() {
   useEffect(() => {
     if (!loaded) return;
 
-    const data: PlannerData = {
-      subjects,
-      dailyHours,
-    };
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ subjects, dailyHours })
+    );
   }, [subjects, dailyHours, loaded]);
 
   function addSubject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!name.trim() || !examDate || totalLessons < 1) return;
+    if (!name.trim() || !examDate || newSubjectLessons < 1) return;
     if (daysBetween(examDate) < 0) return;
 
     const newSubject: Subject = {
       id: crypto.randomUUID(),
       name: name.trim(),
       examDate,
-      totalLessons,
+      totalLessons: newSubjectLessons,
       completedLessons: 0,
     };
 
     setSubjects((current) => [...current, newSubject]);
     setName("");
     setExamDate("");
-    setTotalLessons(5);
+    setNewSubjectLessons(5);
     setShowAddForm(false);
   }
 
   function updateSubject(id: string, changes: Partial<Subject>) {
     setSubjects((current) =>
       current.map((subject) =>
-        subject.id === id
-          ? { ...subject, ...changes }
-          : subject
+        subject.id === id ? { ...subject, ...changes } : subject
       )
     );
   }
@@ -230,7 +222,7 @@ export function StudyPlanner() {
     [subjects]
   );
 
-  const totalLessons = subjects.reduce(
+  const totalLessonsCount = subjects.reduce(
     (sum, subject) => sum + subject.totalLessons,
     0
   );
@@ -242,16 +234,15 @@ export function StudyPlanner() {
 
   const remainingLessons = Math.max(
     0,
-    totalLessons - completedLessons
+    totalLessonsCount - completedLessons
   );
 
-  const progress = totalLessons
-    ? Math.round((completedLessons / totalLessons) * 100)
+  const progress = totalLessonsCount
+    ? Math.round((completedLessons / totalLessonsCount) * 100)
     : 0;
 
   const plan = useMemo<DayPlan[]>(() => {
     const result: DayPlan[] = [];
-
     const remaining = subjects.map((subject) => ({
       ...subject,
       left: Math.max(
@@ -264,8 +255,7 @@ export function StudyPlanner() {
 
     for (let day = 0; day < 7; day++) {
       const date = addDays(today, day);
-      const tasks: Task[] = [];
-
+      const tasks: DayTask[] = [];
       let slots = Math.floor((dailyHours * 60) / 45);
 
       while (slots > 0) {
@@ -281,7 +271,6 @@ export function StudyPlanner() {
               1,
               daysBetween(a.examDate) - day
             );
-
             const daysB = Math.max(
               1,
               daysBetween(b.examDate) - day
@@ -345,17 +334,13 @@ export function StudyPlanner() {
       dir="rtl"
       className="mx-auto w-full max-w-6xl space-y-5 px-3 pb-12 pt-5 sm:px-6"
     >
-      {/* العنوان */}
       <header className="rounded-2xl bg-gradient-to-l from-teal-950 to-teal-700 p-5 text-white sm:p-7">
         <div className="flex items-center gap-3">
           <div className="flex size-12 items-center justify-center rounded-xl bg-white/10">
             <CalendarDays className="size-6" />
           </div>
-
           <div>
-            <h1 className="text-2xl font-bold">
-              خطتي الدراسية
-            </h1>
+            <h1 className="text-2xl font-bold">خطتي الدراسية</h1>
             <p className="mt-1 text-sm text-teal-100">
               نظّمي موادك، واتبعي جدولك خطوة بخطوة.
             </p>
@@ -375,16 +360,14 @@ export function StudyPlanner() {
         </div>
       </header>
 
-      {/* تقدم الخطة */}
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold">
             <Target className="size-5 text-primary" />
             تقدمك الدراسي
           </div>
-
           <span className="text-sm font-bold text-primary">
-            {completedLessons} / {totalLessons}
+            {completedLessons} / {totalLessonsCount}
           </span>
         </div>
 
@@ -400,7 +383,6 @@ export function StudyPlanner() {
         </p>
       </section>
 
-      {/* إضافة مادة */}
       <section className="overflow-hidden rounded-2xl border bg-card">
         <button
           type="button"
@@ -413,7 +395,6 @@ export function StudyPlanner() {
             </span>
             إضافة مادة جديدة
           </span>
-
           {showAddForm ? (
             <ChevronUp className="size-5 text-muted-foreground" />
           ) : (
@@ -422,10 +403,7 @@ export function StudyPlanner() {
         </button>
 
         {showAddForm && (
-          <form
-            onSubmit={addSubject}
-            className="space-y-4 border-t p-4"
-          >
+          <form onSubmit={addSubject} className="space-y-4 border-t p-4">
             <div>
               <label className="mb-2 block text-sm font-medium">
                 اسم المادة
@@ -462,9 +440,9 @@ export function StudyPlanner() {
                   type="number"
                   min={1}
                   max={300}
-                  value={totalLessons}
+                  value={newSubjectLessons}
                   onChange={(event) =>
-                    setTotalLessons(Number(event.target.value))
+                    setNewSubjectLessons(Number(event.target.value))
                   }
                   className="w-full rounded-xl border bg-background px-3 py-3 text-sm"
                   required
@@ -483,7 +461,6 @@ export function StudyPlanner() {
         )}
       </section>
 
-      {/* المواد */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
@@ -533,7 +510,6 @@ export function StudyPlanner() {
                       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-bold text-primary">
                         {index + 1}
                       </div>
-
                       <div className="min-w-0">
                         <h3 className="truncate font-bold">
                           {subject.name}
@@ -652,7 +628,6 @@ export function StudyPlanner() {
         )}
       </section>
 
-      {/* الجدول الأسبوعي */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -661,23 +636,19 @@ export function StudyPlanner() {
               خطة الأيام السبعة، تتحدث تلقائيًا مع إنجازك.
             </p>
           </div>
-
           <span className="flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">
             <RefreshCw className="size-3" />
             {scheduledCount} درس مجدول
           </span>
         </div>
 
-        {/* وقت المذاكرة */}
         <div className="rounded-2xl border bg-card p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold">
               <Clock3 className="size-4 text-primary" />
               وقت المذاكرة اليومي
             </span>
-            <strong className="text-primary">
-              {dailyHours} ساعة
-            </strong>
+            <strong className="text-primary">{dailyHours} ساعة</strong>
           </div>
 
           <input
