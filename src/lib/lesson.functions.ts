@@ -21,7 +21,7 @@ async function generateVoiceTutAudio(text: string) {
     throw new Error("تعذّر الاتصال بخدمة الصوت المصري.");
   }
 
-  const startResult = await startResponse.json() as {
+  const startResult = (await startResponse.json()) as {
     event_id?: string;
   };
 
@@ -94,10 +94,12 @@ async function generateVoiceTutAudio(text: string) {
 
 export const analyzeLessonText = createServerFn({ method: "POST" })
   .inputValidator((input) =>
-    z.object({ text: z.string().min(40).max(30000) }).parse(input)
+    z.object({ text: z.string().min(40).max(30000) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const { explainLessonText, creditErrorMessage } = await import("./lesson.server");
+    const { explainLessonText, creditErrorMessage } = await import(
+      "./lesson.server"
+    );
 
     try {
       return await explainLessonText(data.text);
@@ -113,7 +115,7 @@ export const analyzeLessonText = createServerFn({ method: "POST" })
 
 export const synthesizeNarration = createServerFn({ method: "POST" })
   .inputValidator((input) =>
-    z.object({ text: z.string().min(8).max(600) }).parse(input)
+    z.object({ text: z.string().min(8).max(600) }).parse(input),
   )
   .handler(async ({ data }) => {
     try {
@@ -126,6 +128,29 @@ export const synthesizeNarration = createServerFn({ method: "POST" })
           error instanceof Error
             ? error.message
             : "تعذّر تجهيز الصوت المصري الآن.",
+      };
+    }
+  });
+
+/**
+ * يطلب إعادة شرح نقطة واحدة بطريقة مختلفة.
+ */
+export const reexplainPoint = createServerFn({ method: "POST" })
+  .inputValidator((input) =>
+    z.object({
+      point: z.string().min(20).max(5000),
+    }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    try {
+      const { reexplainLessonPoint } = await import("./lesson.server");
+
+      return await reexplainLessonPoint(data.point);
+    } catch (error) {
+      console.error("Point re-explanation failed:", error);
+
+      return {
+        error: "تعذّرت إعادة شرح النقطة. حاول مرة أخرى.",
       };
     }
   });
