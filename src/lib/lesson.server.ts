@@ -1,3 +1,4 @@
+
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import { lessonSchema, type Lesson } from "./lesson";
 
@@ -20,16 +21,16 @@ const lessonPrompt = `أنت معلم متمكن، ومهمتك تحويل ال�
 - اقرأ النص كاملًا أولًا، وحدد موضوعه وأفكاره الأساسية وترتيبها والعلاقات بينها.
 - اشرح من الأساس إلى الأكثر تقدمًا، ولا تفترض أن الطالب يعرف المصطلحات.
 - لا تختصر الشرح لدرجة إسقاط خطوات الفهم.
-- قسّم الدرس إلى عدد المحاور الذي يحتاجه محتواه فعلًا، غالبًا من 3 إلى 8، دون عدد ثابت.
+- قسّم الدرس إلى 3 إلى 7 محاور حسب محتواه.
 - اجعل كل محور يعالج فكرة واحدة مترابطة.
-- ضع في كل محور من 1 إلى 6 بطاقات شرح بحسب الحاجة.
+- ضع في كل محور من 2 إلى 4 بطاقات شرح.
 - اجعل كل بطاقة تشرح نقطة واحدة، عادةً من جملتين إلى أربع جمل.
 - لا تكرر الأفكار ولا تضع عناوين عامة بلا شرح.
 
 التعريفات:
-- عندما يظهر مصطلح يحتاج إلى تعريف، أنشئ بطاقة مستقلة tone="definition".
-- ضع اسم المصطلح في heading، واكتب التعريف في text.
-- لا تخلط اسم المصطلح بالتعريف في فقرة طويلة.
+- عندما يظهر مصطلح يحتاج إلى تعريف، اشرح المصطلح بوضوح داخل بطاقة مستقلة.
+- ابدأ نص البطاقة باسم المصطلح ثم تعريفه.
+- لا تستخدم حقولًا إضافية مثل heading.
 
 الأمثلة:
 - أضف أمثلة ملموسة تساعد على الفهم.
@@ -46,15 +47,17 @@ const lessonPrompt = `أنت معلم متمكن، ومهمتك تحويل ال�
 الدقة:
 - التزم بالمعلومات الموجودة في النص.
 - لا تخمّن المعلومات الناقصة.
-- حافظ على الأرقام والرموز والوحدات العلمية.
+- حافظ على الأرقام والرموز العلمية والوحدات.
 - انسخ text حرفيًا إلى narration.
-- لا يتجاوز text أو narration مقدار 900 حرف لكل بطاقة.
+- يجب أن يحتوي كل من text و narration على 8 أحرف على الأقل، وألا يتجاوز 900 حرف.
+- لا تضف أي حقول غير مذكورة في بنية JSON.
 
 الرسوم:
 - اختر النوع المناسب: none أو flow أو compare أو cycle أو mindmap أو table.
 - لا تنشئ رسمًا للزينة.
 - استخدم labels واضحة ومختصرة.
 - في الجدول استخدم headers وrows متطابقة الأعمدة.
+- أعد labels وheaders وrows حتى عندما تكون فارغة.
 
 أعد JSON صالحًا فقط بهذه البنية:
 {
@@ -64,10 +67,14 @@ const lessonPrompt = `أنت معلم متمكن، ومهمتك تحويل ال�
       "title": "عنوان المحور",
       "cues": [
         {
-          "heading": "اسم المصطلح أو عنوان البطاقة",
           "text": "شرح واضح ومتكامل",
           "narration": "النص نفسه حرفيًا",
-          "tone": "definition"
+          "tone": "idea"
+        },
+        {
+          "text": "مثال أو توضيح إضافي",
+          "narration": "النص نفسه حرفيًا",
+          "tone": "example"
         }
       ],
       "diagram": {
@@ -81,11 +88,11 @@ const lessonPrompt = `أنت معلم متمكن، ومهمتك تحويل ال�
 }
 
 قواعد نهائية:
-- أنشئ من 2 إلى 10 محاور حسب حجم الدرس.
-- أنشئ من 1 إلى 6 بطاقات في كل محور.
-- استخدم tone واحدًا من: idea أو detail أو definition أو example أو formula.
-- أعد جميع الحقول المطلوبة.
-- لا تكتب أي نص خارج JSON.`;
+- أنشئ من 3 إلى 7 محاور.
+- أنشئ من 2 إلى 4 بطاقات في كل محور.
+- استخدم tone واحدًا فقط من: idea أو detail أو example أو formula.
+- أعد جميع الحقول المطلوبة دون إضافة حقول أخرى.
+- أعد JSON صالحًا فقط دون أي نص خارجه.`;
 
 async function askGroq(content: string): Promise<Lesson> {
   const apiKey = process.env.GROQ_API_KEY;
@@ -182,6 +189,7 @@ async function askGroq(content: string): Promise<Lesson> {
 
   const parsed = JSON.parse(output);
 
+  // معالجة احتياطية لتوافق استجابة النموذج مع مخطط البيانات.
   if (Array.isArray(parsed.points)) {
     for (const point of parsed.points) {
       if (!point || typeof point !== "object") continue;
@@ -199,12 +207,39 @@ async function askGroq(content: string): Promise<Lesson> {
         };
       }
 
+      if (!Array.isArray(point.diagram.labels)) {
+        point.diagram.labels = [];
+      }
+
+      if (!Array.isArray(point.diagram.headers)) {
+        point.diagram.headers = [];
+      }
+
+      if (!Array.isArray(point.diagram.rows)) {
+        point.diagram.rows = [];
+      }
+
       if (Array.isArray(point.cues)) {
         for (const cue of point.cues) {
-          if (cue && typeof cue === "object") {
-            if (typeof cue.heading !== "string") {
-              cue.heading = "";
-            }
+          if (!cue || typeof cue !== "object") continue;
+
+          // حذف الحقل غير المدعوم في المخطط.
+          delete cue.heading;
+
+          // تحويل نوع التعريف القديم إلى نوع مدعوم.
+          if (cue.tone === "definition") {
+            cue.tone = "detail";
+          }
+
+          const allowedTones = [
+            "idea",
+            "detail",
+            "example",
+            "formula",
+          ];
+
+          if (!allowedTones.includes(cue.tone)) {
+            cue.tone = "idea";
           }
         }
       }
@@ -317,4 +352,3 @@ export async function synthesizeArabic(text: string) {
     throw serviceError(error, "تعذّر تجهيز الصوت لهذه الجملة.");
   }
 }
-
