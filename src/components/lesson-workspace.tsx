@@ -1,4 +1,3 @@
-
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -53,7 +52,6 @@ export function LessonWorkspace() {
   const analyze = useServerFn(analyzeLessonText);
   const reexplain = useServerFn(reexplainPoint);
 
-  // استعادة آخر درس وموضع التوقف عند فتح التطبيق.
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
@@ -95,7 +93,6 @@ export function LessonWorkspace() {
     }
   }, []);
 
-  // حفظ الدرس وموضعه تلقائيًا بعد كل تغيير.
   useEffect(() => {
     if (!restoredRef.current || !lesson) return;
 
@@ -324,7 +321,6 @@ export function LessonWorkspace() {
       return;
     }
 
-    // بعد إغلاق المتصفح لا يمكن استكمال الصوت القديم؛ نعيد قراءة البطاقة الحالية.
     void startAt(pointIndex, cueIndex);
   };
 
@@ -419,15 +415,24 @@ export function LessonWorkspace() {
           </span>
         </div>
 
-        {lesson && !analysis.isPending ? (
-          <button
-            type="button"
-            onClick={startNewLesson}
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+        <div className="flex items-center gap-2">
+          <a
+            href="/planner"
+            className="inline-flex min-h-10 items-center justify-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            درس آخر
-          </button>
-        ) : null}
+            خطتي الدراسية
+          </a>
+
+          {lesson && !analysis.isPending ? (
+            <button
+              type="button"
+              onClick={startNewLesson}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-input bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              درس آخر
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col px-3 pb-4 sm:px-6 sm:pb-6">
@@ -603,4 +608,4 @@ export function LessonWorkspace() {
       </main>
     </div>
   );
-}
+                }
