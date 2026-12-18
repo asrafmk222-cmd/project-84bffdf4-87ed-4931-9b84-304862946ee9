@@ -1,4 +1,3 @@
-
 import { GatewayError, generateSpeech } from "@lovable.dev/ai-gateway";
 import { lessonSchema, type Lesson } from "./lesson";
 
@@ -349,7 +348,7 @@ async function askGroq(content: string): Promise<Lesson> {
         method: "POST",
         signal: AbortSignal.timeout(90000),
         headers: {
-          Authorization: \`Bearer \${apiKey}\`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -376,7 +375,7 @@ async function askGroq(content: string): Promise<Lesson> {
     );
 
     if (response.status !== 429) {
-      throw new Error(\`Groq request failed: \${response.status}\`);
+      throw new Error(`Groq request failed: ${response.status}`);
     }
 
     if (attempt === 2) {
@@ -493,7 +492,7 @@ export async function explainLessonText(text: string): Promise<Lesson> {
     }
 
     return await askGroq(
-      "هذا نص الدرس المطلوب تدريسه. اشرحه وفق أسلوب المعلم المتدرج والطبيعي، وابدأ بمدخل مناسب للموضوع، ثم ابنِ الفهم خطوة بخطوة، مع الأمثلة والتفاصيل المهمة، والالتزام بالدقة العلمية:\\n\\n" +
+      "هذا نص الدرس المطلوب تدريسه. اشرحه وفق أسلوب المعلم المتدرج والطبيعي، وابدأ بمدخل مناسب للموضوع، ثم ابنِ الفهم خطوة بخطوة، مع الأمثلة والتفاصيل المهمة، والالتزام بالدقة العلمية:\n\n" +
         text.slice(0, 30000),
     );
   } catch (error) {
@@ -551,7 +550,7 @@ export async function synthesizeArabic(text: string) {
           parts: [
             {
               text:
-                "اقرأ النص التالي بالعربية الفصحى بصوت معلم هادئ وواضح. لا تقرأ هذه التعليمات.\\n\\n" +
+                "اقرأ النص التالي بالعربية الفصحى بصوت معلم هادئ وواضح. لا تقرأ هذه التعليمات.\n\n" +
                 text,
             },
           ],
@@ -572,7 +571,7 @@ export async function synthesizeArabic(text: string) {
 
     const bytes = new Uint8Array(await audio.arrayBuffer());
     const isPcm = /pcm|l16/i.test(audio.contentType);
-    const rateMatch = /rate=(\\d+)/i.exec(audio.contentType);
+    const rateMatch = /rate=(\d+)/i.exec(audio.contentType);
 
     const output = isPcm
       ? pcmToWav(bytes, Number(rateMatch?.[1] ?? 24000))
