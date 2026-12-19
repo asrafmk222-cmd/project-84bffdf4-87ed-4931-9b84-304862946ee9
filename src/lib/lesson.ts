@@ -9,6 +9,47 @@ export const cueSchema = z
   })
   .strict();
 
+const drawingElementSchema = z
+  .object({
+    kind: z.enum(["line", "circle", "rect", "path", "text"]),
+    x: z.number().min(0).max(1000).optional(),
+    y: z.number().min(0).max(1000).optional(),
+    x2: z.number().min(0).max(1000).optional(),
+    y2: z.number().min(0).max(1000).optional(),
+    width: z.number().min(0).max(1000).optional(),
+    height: z.number().min(0).max(1000).optional(),
+    radius: z.number().min(0).max(500).optional(),
+    d: z.string().max(1500).optional(),
+    text: z.string().max(100).optional(),
+  })
+  .strict()
+  .superRefine((element, ctx) => {
+    const required: Record<string, string[]> = {
+      line: ["x", "y", "x2", "y2"],
+      circle: ["x", "y", "radius"],
+      rect: ["x", "y", "width", "height"],
+      path: ["d"],
+      text: ["x", "y", "text"],
+    };
+
+    for (const field of required[element.kind]) {
+      if (element[field as keyof typeof element] === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `العنصر ${element.kind} يحتاج إلى ${field}`,
+          path: [field],
+        });
+      }
+    }
+  });
+
+export const drawingSchema = z
+  .object({
+    title: z.string().min(2).max(100),
+    elements: z.array(drawingElementSchema).min(1).max(50),
+  })
+  .strict();
+
 export const diagramSchema = z
   .object({
     kind: z.enum([
@@ -33,10 +74,10 @@ export const lessonPointSchema = z
     title: z.string().min(2).max(80),
     cues: z.array(cueSchema).min(1).max(4),
     diagram: diagramSchema,
+    drawing: drawingSchema.optional(),
   })
   .strict();
 
-// مخطط الجزء الواحد: يسمح بمجموعة واحدة على الأقل.
 export const lessonChunkSchema = z
   .object({
     title: z.string().min(2).max(100),
@@ -44,7 +85,6 @@ export const lessonChunkSchema = z
   })
   .strict();
 
-// مخطط الدرس النهائي: يشترط ثلاث مجموعات على الأقل.
 export const lessonSchema = z
   .object({
     title: z.string().min(2).max(100),
@@ -54,6 +94,8 @@ export const lessonSchema = z
 
 export type LessonCue = z.infer<typeof cueSchema>;
 export type LessonDiagram = z.infer<typeof diagramSchema>;
+export type LessonDrawing = z.infer<typeof drawingSchema>;
+export type LessonDrawingElement = z.infer<typeof drawingElementSchema>;
 export type LessonPoint = z.infer<typeof lessonPointSchema>;
 export type LessonChunk = z.infer<typeof lessonChunkSchema>;
 export type Lesson = z.infer<typeof lessonSchema>;
