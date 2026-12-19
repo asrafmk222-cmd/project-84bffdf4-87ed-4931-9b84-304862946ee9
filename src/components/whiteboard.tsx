@@ -45,8 +45,11 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
       strokeLinecap: "round" as const,
       strokeLinejoin: "round" as const,
       fill: "none",
+      pathLength: 1,
+      strokeDasharray: 1,
+      strokeDashoffset: 1,
       style: {
-        animation: "drawingAppear 0.55s ease-out both",
+        animation: "drawingAppear 1.1s ease-in-out forwards",
       },
     };
 
@@ -107,7 +110,7 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
             fontWeight="600"
             textAnchor="middle"
             style={{
-              animation: "drawingAppear 0.55s ease-out both",
+              animation: "drawingAppear 1.1s ease-in-out forwards",
             }}
           >
             {element.text}
@@ -138,7 +141,7 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
         @keyframes drawingAppear {
           from {
             opacity: 0;
-            stroke-dashoffset: 1000;
+            stroke-dashoffset: 1;
           }
           to {
             opacity: 1;
