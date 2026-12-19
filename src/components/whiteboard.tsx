@@ -1,6 +1,11 @@
 
 import { useEffect, useState } from "react";
-import type { Lesson, LessonDiagram } from "@/lib/lesson";
+import type {
+  Lesson,
+  LessonDiagram,
+  LessonDrawing,
+  LessonDrawingElement,
+} from "@/lib/lesson";
 
 interface WhiteboardProps {
   lesson: Lesson;
@@ -9,11 +14,143 @@ interface WhiteboardProps {
   cueProgress: number;
 }
 
-function NotebookDiagram({
-  diagram,
-}: {
-  diagram: LessonDiagram;
-}) {
+function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
+  const [visibleElements, setVisibleElements] = useState(0);
+
+  useEffect(() => {
+    setVisibleElements(0);
+    let index = 0;
+
+    const timer = window.setInterval(() => {
+      index += 1;
+      setVisibleElements(index);
+
+      if (index >= drawing.elements.length) {
+        window.clearInterval(timer);
+      }
+    }, 650);
+
+    return () => window.clearInterval(timer);
+  }, [drawing]);
+
+  const renderElement = (
+    element: LessonDrawingElement,
+    index: number,
+  ) => {
+    if (index >= visibleElements) return null;
+
+    const common = {
+      stroke: "#345f68",
+      strokeWidth: 4,
+      strokeLinecap: "round" as const,
+      strokeLinejoin: "round" as const,
+      fill: "none",
+      style: {
+        animation: "drawingAppear 0.55s ease-out both",
+      },
+    };
+
+    switch (element.kind) {
+      case "line":
+        return (
+          <line
+            key={index}
+            {...common}
+            x1={element.x}
+            y1={element.y}
+            x2={element.x2}
+            y2={element.y2}
+          />
+        );
+
+      case "circle":
+        return (
+          <circle
+            key={index}
+            {...common}
+            cx={element.x}
+            cy={element.y}
+            r={element.radius}
+          />
+        );
+
+      case "rect":
+        return (
+          <rect
+            key={index}
+            {...common}
+            x={element.x}
+            y={element.y}
+            width={element.width}
+            height={element.height}
+            rx={8}
+          />
+        );
+
+      case "path":
+        return (
+          <path
+            key={index}
+            {...common}
+            d={element.d}
+          />
+        );
+
+      case "text":
+        return (
+          <text
+            key={index}
+            x={element.x}
+            y={element.y}
+            fill="#344c65"
+            fontSize="28"
+            fontWeight="600"
+            textAnchor="middle"
+            style={{
+              animation: "drawingAppear 0.55s ease-out both",
+            }}
+          >
+            {element.text}
+          </text>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="my-8 rounded-xl border-2 border-[#9eafa5] bg-[#fffdf5]/95 p-4 shadow-sm">
+      <div className="mb-4 text-center font-board text-lg font-bold text-[#476b68]">
+        {drawing.title}
+      </div>
+
+      <svg
+        viewBox="0 0 1000 1000"
+        className="mx-auto block h-auto w-full max-w-[620px] overflow-visible"
+        role="img"
+        aria-label={drawing.title}
+      >
+        {drawing.elements.map(renderElement)}
+      </svg>
+
+      <style>{`
+        @keyframes drawingAppear {
+          from {
+            opacity: 0;
+            stroke-dashoffset: 1000;
+          }
+          to {
+            opacity: 1;
+            stroke-dashoffset: 0;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function NotebookDiagram({ diagram }: { diagram: LessonDiagram }) {
   if (diagram.kind === "none") return null;
 
   const labels = diagram.labels ?? [];
@@ -27,7 +164,7 @@ function NotebookDiagram({
           ملخص بصري
         </div>
         <table className="w-full border-collapse text-center text-sm sm:text-base">
-          {headers.length > 0 ? (
+          {headers.length > 0 && (
             <thead>
               <tr>
                 {headers.map((header, index) => (
@@ -40,7 +177,7 @@ function NotebookDiagram({
                 ))}
               </tr>
             </thead>
-          ) : null}
+          )}
           <tbody>
             {rows.map((row, rowIndex) => (
               <tr key={rowIndex}>
@@ -70,7 +207,7 @@ function NotebookDiagram({
           {center}
         </div>
 
-        {branches.length > 0 ? (
+        {branches.length > 0 && (
           <>
             <div className="mx-auto h-8 w-px border-r-2 border-dashed border-[#73958b]" />
             <div className="mx-auto h-px w-[85%] bg-[#73958b]" />
@@ -86,7 +223,7 @@ function NotebookDiagram({
               ))}
             </div>
           </>
-        ) : null}
+        )}
       </div>
     );
   }
@@ -118,12 +255,12 @@ function NotebookDiagram({
             <div className="w-full max-w-sm rounded-lg border-2 border-[#78968b] bg-[#fffdf5] px-4 py-3 text-center font-semibold leading-7 text-[#354b4b]">
               {label}
             </div>
-            {index < labels.length - 1 ? (
+            {index < labels.length - 1 && (
               <div className="flex h-9 flex-col items-center text-[#66877b]">
                 <div className="h-5 border-r-2 border-dashed border-[#78968b]" />
                 <span className="-mt-1 text-xl">↓</span>
               </div>
-            ) : null}
+            )}
           </div>
         ))}
       </div>
@@ -163,7 +300,6 @@ export function Whiteboard({
 
     const animate = (timestamp: number) => {
       if (cancelled) return;
-
       if (!startTime) startTime = timestamp;
 
       const progress = Math.min(
@@ -233,15 +369,14 @@ export function Whiteboard({
           </div>
         </div>
 
-        {/* الخريطة الذهنية تظهر قبل شرح الفروع */}
-        {showMindmap ? (
+        {showMindmap && (
           <div className="mb-8 border-b-2 border-dashed border-[#c8bba2] pb-5">
             <div className="mb-3 text-center font-board text-lg font-bold text-[#8a6652]">
               خريطة الموضوع وفروعه
             </div>
             <NotebookDiagram diagram={point.diagram} />
           </div>
-        ) : null}
+        )}
 
         <div className="space-y-7">
           {point.cues.map((cue, index) => {
@@ -291,41 +426,44 @@ export function Whiteboard({
                   borderRight: `3px solid ${style.marker}`,
                 }}
               >
-                {style.label ? (
+                {style.label && (
                   <div
                     className="mb-2 inline-block border-b border-dashed px-1 pb-1 font-sans text-xs font-bold"
                     style={{ color: style.marker }}
                   >
                     {style.label}
                   </div>
-                ) : null}
+                )}
 
                 <p className="whitespace-pre-wrap break-words text-right font-board text-[19px] leading-[2.05] text-[#303a3b] sm:text-[23px] sm:leading-[2.05]">
                   {visibleText}
-                  {isCurrent && writingProgress < 1 ? (
+                  {isCurrent && writingProgress < 1 && (
                     <span className="mr-1 inline-block h-5 w-[2px] animate-pulse bg-[#477e75] align-middle" />
-                  ) : null}
+                  )}
                 </p>
               </section>
             );
           })}
         </div>
 
-        {/* بقية أنواع المخططات تظهر بعد الشرح */}
-        {showDiagram && !showMindmap ? (
+        {showDiagram && !showMindmap && point.diagram.kind !== "none" && (
           <div className="mt-8 border-t-2 border-dashed border-[#c8bba2] pt-5">
             <div className="mb-3 text-center font-board text-lg font-bold text-[#8a6652]">
               لنرتب الفكرة بصريًا
             </div>
             <NotebookDiagram diagram={point.diagram} />
           </div>
-        ) : null}
+        )}
 
-        {lastCue && writingProgress >= 1 ? (
+        {showDiagram && point.drawing && (
+          <NotebookDrawing drawing={point.drawing} />
+        )}
+
+        {lastCue && writingProgress >= 1 && (
           <div className="mt-10 border-t border-dashed border-[#c8bba2] pt-4 text-center font-board text-sm text-[#8d8475]">
             نهاية هذه الصفحة من الشرح
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );
