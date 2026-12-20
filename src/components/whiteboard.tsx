@@ -28,7 +28,7 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
       if (index >= drawing.elements.length) {
         window.clearInterval(timer);
       }
-    }, 650);
+    }, 120);
 
     return () => window.clearInterval(timer);
   }, [drawing]);
@@ -39,17 +39,18 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
   ) => {
     if (index >= visibleElements) return null;
 
+    const stroke = element.stroke ?? "#345f68";
+    const fill = element.fill ?? "none";
+    const strokeWidth = element.strokeWidth ?? 3.5;
+
     const common = {
-      stroke: "#345f68",
-      strokeWidth: 4,
+      stroke,
+      strokeWidth,
       strokeLinecap: "round" as const,
       strokeLinejoin: "round" as const,
-      fill: "none",
-      pathLength: 1,
-      strokeDasharray: 1,
-      strokeDashoffset: 1,
+      fill,
       style: {
-        animation: "drawingAppear 1.1s ease-in-out forwards",
+        animation: "drawingAppear 0.65s ease-in-out both",
       },
     };
 
@@ -77,6 +78,18 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
           />
         );
 
+      case "ellipse":
+        return (
+          <ellipse
+            key={index}
+            {...common}
+            cx={element.x}
+            cy={element.y}
+            rx={element.rx}
+            ry={element.ry}
+          />
+        );
+
       case "rect":
         return (
           <rect
@@ -87,6 +100,15 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
             width={element.width}
             height={element.height}
             rx={8}
+          />
+        );
+
+      case "polygon":
+        return (
+          <polygon
+            key={index}
+            {...common}
+            points={element.points}
           />
         );
 
@@ -105,12 +127,13 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
             key={index}
             x={element.x}
             y={element.y}
-            fill="#344c65"
-            fontSize="28"
-            fontWeight="600"
-            textAnchor="middle"
+            fill={element.fill ?? "#344c65"}
+            fontSize={element.fontSize ?? 28}
+            fontWeight={element.fontWeight ?? "600"}
+            textAnchor={element.textAnchor ?? "middle"}
+            stroke="none"
             style={{
-              animation: "drawingAppear 1.1s ease-in-out forwards",
+              animation: "drawingAppear 0.65s ease-in-out both",
             }}
           >
             {element.text}
@@ -130,9 +153,10 @@ function NotebookDrawing({ drawing }: { drawing: LessonDrawing }) {
 
       <svg
         viewBox="0 0 1000 1000"
-        className="mx-auto block h-auto w-full max-w-[620px] overflow-visible"
+        className="mx-auto block h-auto w-full max-w-[720px] overflow-visible"
         role="img"
         aria-label={drawing.title}
+        preserveAspectRatio="xMidYMid meet"
       >
         {drawing.elements.map(renderElement)}
       </svg>
