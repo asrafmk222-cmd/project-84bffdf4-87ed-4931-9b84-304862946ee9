@@ -11,7 +11,15 @@ export const cueSchema = z
 
 const drawingElementSchema = z
   .object({
-    kind: z.enum(["line", "circle", "rect", "path", "text"]),
+    kind: z.enum([
+      "line",
+      "circle",
+      "ellipse",
+      "rect",
+      "polygon",
+      "path",
+      "text",
+    ]),
     x: z.number().min(0).max(1000).optional(),
     y: z.number().min(0).max(1000).optional(),
     x2: z.number().min(0).max(1000).optional(),
@@ -19,15 +27,27 @@ const drawingElementSchema = z
     width: z.number().min(0).max(1000).optional(),
     height: z.number().min(0).max(1000).optional(),
     radius: z.number().min(0).max(500).optional(),
-    d: z.string().max(1500).optional(),
-    text: z.string().max(100).optional(),
+    rx: z.number().min(0).max(500).optional(),
+    ry: z.number().min(0).max(500).optional(),
+    points: z.string().max(3000).optional(),
+    d: z.string().max(3000).optional(),
+    text: z.string().max(150).optional(),
+
+    stroke: z.string().max(30).optional(),
+    fill: z.string().max(30).optional(),
+    strokeWidth: z.number().min(0.5).max(20).optional(),
+    fontSize: z.number().min(12).max(70).optional(),
+    fontWeight: z.enum(["normal", "bold", "600", "700"]).optional(),
+    textAnchor: z.enum(["start", "middle", "end"]).optional(),
   })
   .strict()
   .superRefine((element, ctx) => {
     const required: Record<string, string[]> = {
       line: ["x", "y", "x2", "y2"],
       circle: ["x", "y", "radius"],
+      ellipse: ["x", "y", "rx", "ry"],
       rect: ["x", "y", "width", "height"],
+      polygon: ["points"],
       path: ["d"],
       text: ["x", "y", "text"],
     };
@@ -46,7 +66,7 @@ const drawingElementSchema = z
 export const drawingSchema = z
   .object({
     title: z.string().min(2).max(100),
-    elements: z.array(drawingElementSchema).min(1).max(50),
+    elements: z.array(drawingElementSchema).min(1).max(120),
   })
   .strict();
 
